@@ -113,6 +113,77 @@ struct HDateTests {
         #expect(first.dow() == .MON)  // Molad BaHaRaD
     }
 
+    @Test func lastHebrewDate() {
+        #expect(HDate.maxAbsDate == 2_147_483_569)
+        #expect(HDate.maxAbsDate <= Int64(Int32.max))
+        let last = HDate(absdate: HDate.maxAbsDate)
+        #expect(last == HDate(yy: HDate.maxYear, mm: .ELUL, dd: 29))
+        #expect(last.abs() == HDate.maxAbsDate)
+        #expect(HDate(yy: HDate.maxYear, mm: .TISHREI, dd: 1).abs() + Int64(daysInYear(year: HDate.maxYear)) - 1
+                == HDate.maxAbsDate)
+        // The first day of the next year would not fit in 32 bits... nearly.
+        #expect(elapsedDays(year: HDate.maxYear + 1) + HDate.minAbsDate - 1 == HDate.maxAbsDate + 1)
+    }
+
+    @Test func validatingInitializersAtUpperLimit() throws {
+        #expect(try HDate(validatingAbsdate: HDate.maxAbsDate).abs() == HDate.maxAbsDate)
+        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(validatingAbsdate: HDate.maxAbsDate + 1) }
+        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(validatingAbsdate: Int64(Int32.max) + 1) }
+        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(validatingAbsdate: .max) }
+
+        #expect(try HDate(validatingYY: HDate.maxYear, mm: .ELUL, dd: 29).abs() == HDate.maxAbsDate)
+        #expect(throws: HDateError.afterLastHebrewDate) {
+            try HDate(validatingYY: HDate.maxYear + 1, mm: .TISHREI, dd: 1)
+        }
+        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(validatingYY: .max, mm: .TISHREI, dd: 1) }
+        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYY: HDate.maxYear, mm: .ELUL, dd: 30) }
+    }
+
+    @Test func absdateAfterLastHebrewDateTraps() async {
+        await #expect(processExitsWith: .failure) {
+            _ = HDate(absdate: HDate.maxAbsDate + 1)
+        }
+    }
+
+    @Test func yearAfterLastHebrewDateTraps() async {
+        await #expect(processExitsWith: .failure) {
+            _ = HDate(yy: HDate.maxYear + 1, mm: .TISHREI, dd: 1)
+        }
+    }
+
+    @Test func dayPastLastHebrewDateTraps() async {
+        await #expect(processExitsWith: .failure) {
+            _ = HDate(yy: HDate.maxYear, mm: .ELUL, dd: 30)
+        }
+    }
+
+    @Test func nextAfterLastHebrewDateTraps() async {
+        await #expect(processExitsWith: .failure) {
+            _ = HDate(absdate: HDate.maxAbsDate).next()
+        }
+    }
+
+    @Test func calendarFunctionsTrapOutsideSupportedYears() async {
+        await #expect(processExitsWith: .failure) {
+            _ = daysInYear(year: HDate.maxYear + 1)
+        }
+        await #expect(processExitsWith: .failure) {
+            _ = hebrew2abs(year: HDate.maxYear + 1, month: .TISHREI, day: 1)
+        }
+        await #expect(processExitsWith: .failure) {
+            _ = daysInYear(year: 0)
+        }
+    }
+
+    @Test func decodingDateAfterLastHebrewDateThrows() {
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(HDate.self, from: Data(#"{"yy":5883302,"mm":7,"dd":1}"#.utf8))
+        }
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(HDate.self, from: Data(#"{"yy":5883301,"mm":6,"dd":30}"#.utf8))
+        }
+    }
+
     @Test func validatingInitializers() throws {
         #expect(try HDate(validatingAbsdate: HDate.minAbsDate) == HDate(yy: 1, mm: .TISHREI, dd: 1))
         #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(validatingAbsdate: HDate.minAbsDate - 1) }

@@ -75,11 +75,11 @@ private enum Reference {
 /// Checks the port of Ben Joffe's algorithm (``BenJoffeHebrew``) and the
 /// functions built on it against the original algorithm.
 struct BenJoffeHebrewTests {
-    /// Sample years: every year through 12,000, then a stride up past the end of
-    /// the fast range, and the years around its end.
+    /// Sample years: every year through 12,000, then a stride up to the last
+    /// supported year, and the years just before it.
     static let sampleYears: [Int] = Array(1...12_000)
-        + Array(stride(from: 12_001, through: 5_100_000, by: 997))
-        + Array((fastYearRange.upperBound - 50)...(fastYearRange.upperBound + 50))
+        + Array(stride(from: 12_001, through: HDate.maxYear, by: 997))
+        + Array((HDate.maxYear - 50)...HDate.maxYear)
 
     @Test func yearFunctionsMatchReference() {
         for year in BenJoffeHebrewTests.sampleYears {
@@ -89,14 +89,6 @@ struct BenJoffeHebrewTests {
                 || isLeapYear(year: year) != Reference.isLeapYear(year)
                 || longCheshvan(year: year) != (len % 10 == 5)
                 || shortKislev(year: year) != (len % 10 == 3) {
-                Issue.record("year \(year)")
-            }
-        }
-    }
-
-    @Test func elapsedDaysMatchesLegacy() {
-        for year in BenJoffeHebrewTests.sampleYears {
-            if elapsedDays(year: year) != legacyElapsedDays(year: year) {
                 Issue.record("year \(year)")
             }
         }
@@ -167,11 +159,11 @@ struct BenJoffeHebrewTests {
         }
     }
 
-    /// Dates at the far end of the fast ranges, where the 32-bit arithmetic is
-    /// closest to overflowing, and just past them, where the fallback is used.
+    /// Dates near the end of the supported range, where the 32-bit arithmetic is
+    /// closest to overflowing.
     @Test func farFutureDatesMatchReference() {
-        var absdates: [Int64] = Array((Int64(Int32.max) - 800)...(Int64(Int32.max) + 800))
-        for year in [1_000_000, 2_500_000, 4_999_999, 5_000_000, 5_000_001] {
+        var absdates: [Int64] = Array((HDate.maxAbsDate - 800)...HDate.maxAbsDate)
+        for year in [1_000_000, 2_500_000, 4_000_000, 5_000_000, HDate.maxYear - 1] {
             let start = Reference.hebrew2abs(year, .TISHREI, 1)
             absdates += Array((start - 400)...(start + 400))
         }
@@ -181,5 +173,6 @@ struct BenJoffeHebrewTests {
             #expect(h.yy == yy && h.mm == mm && h.dd == dd, "absdate \(absdate): \(h) != \(dd) \(mm) \(yy)")
             #expect(hebrew2abs(year: yy, month: mm, day: dd) == absdate)
         }
+        #expect(Reference.elapsedDays(HDate.maxYear + 1) + Reference.epoch == HDate.maxAbsDate + 1)
     }
 }

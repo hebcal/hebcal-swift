@@ -1,5 +1,23 @@
 import Foundation
 import Hebcal
+#if canImport(Darwin)
+import Darwin
+#else
+// glibc declares this in <malloc.h>, which the Glibc module does not export.
+@_silgen_name("malloc_usable_size")
+func malloc_usable_size(_ ptr: UnsafeMutableRawPointer?) -> Int
+#endif
+
+/// Bytes the allocator reserved for an object (its size class), which is what
+/// each instance actually costs on the heap.
+func heapSize(_ object: AnyObject) -> Int {
+    let p = Unmanaged.passUnretained(object).toOpaque()
+    #if canImport(Darwin)
+    return malloc_size(p)
+    #else
+    return malloc_usable_size(p)
+    #endif
+}
 
 // Each benchmark runs `body` over the whole workload several times and reports
 // the best (minimum) time per operation, which is the least noisy statistic for
@@ -38,6 +56,8 @@ let triples: [(Int, HebrewMonth, Int)] = (startAbs..<endAbs).map {
 let years = (1...10_000).shuffled()
 
 print("Hebcal HDate benchmarks (\(dayCount) days, \(years.count) years)")
+print("HDate heap allocation".padding(toLength: 44, withPad: " ", startingAt: 0)
+      + String(format: "%10d bytes", heapSize(HDate(yy: 5785, mm: .TISHREI, dd: 1))))
 
 measure("HDate(absdate:)", ops: dayCount) {
     var sum = 0
