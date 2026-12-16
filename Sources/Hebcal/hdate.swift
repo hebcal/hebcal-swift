@@ -33,6 +33,15 @@ public enum HDateError: Error, Equatable, Sendable {
     case dayOutOfRange
 }
 
+/// Hebrew years for which the fast 32-bit arithmetic of ``BenJoffeHebrew`` is
+/// used. Outside this range (far beyond any practical date) the original 64-bit
+/// algorithm is used instead.
+let fastYearRange: ClosedRange<Int> = 1...5_000_000
+
+/// Absolute day numbers for which ``BenJoffeHebrew/fromRd(_:)`` is used: from
+/// 1 Tishrei 1 through the last day of the 32-bit range (year ~5,880,000).
+let fastAbsDateRange: ClosedRange<Int64> = (epoch + 1)...Int64(Int32.max)
+
 /// Whether the Hebrew `year` is a leap year (has 13 months).
 public func isLeapYear(year: Int) -> Bool {
     return (1 + year * 7) % 19 < 7
@@ -47,11 +56,19 @@ public func monthsInYear(year: Int) -> Int {
 /// conjunction of Tishrei in the Hebrew `year`, after applying the postponements
 /// (dechiyot).
 ///
-/// Not cached: the calculation is ~20 integer operations (~9 ns), cheaper than
-/// any thread-safe cache would be. (A former `[Int: Int64]` dictionary cache was
-/// mutated without synchronization and crashed when HDates were created on
+/// Not cached: the calculation is a handful of 32-bit integer operations, cheaper
+/// than any thread-safe cache would be. (A former `[Int: Int64]` dictionary cache
+/// was mutated without synchronization and crashed when HDates were created on
 /// several threads at once.)
 func elapsedDays(year: Int) -> Int64 {
+    if fastYearRange.contains(year) {
+        return Int64(BenJoffeHebrew.yearToRd(Int32(truncatingIfNeeded: year)))
+    }
+    return legacyElapsedDays(year: year)
+}
+
+/// The original 64-bit `elapsedDays(year:)`, used outside ``fastYearRange``.
+func legacyElapsedDays(year: Int) -> Int64 {
     let prevYear = year - 1
 
     let mElapsed = Int64(
@@ -80,6 +97,9 @@ func elapsedDays(year: Int) -> Int64 {
 
 /// Number of days in the Hebrew `year`.
 public func daysInYear(year: Int) -> Int {
+    if fastYearRange.contains(year) {
+        return Int(BenJoffeHebrew.yearSize(Int32(truncatingIfNeeded: year)))
+    }
     return Int(elapsedDays(year: year + 1) - elapsedDays(year: year))
 }
 
@@ -111,6 +131,17 @@ public func daysInMonth(month: HebrewMonth, year: Int) -> Int {
 
 /// Converts a Hebrew date to an absolute (R.D.) day number.
 public func hebrew2abs(year: Int, month: HebrewMonth, day: Int) -> Int64 {
+    if fastYearRange.contains(year) && (0...10_000).contains(day) {
+        // HebrewMonth numbers Nisan = 1; BenJoffeHebrew numbers Tishrei = 1.
+        // A non-leap year's Adar II maps to 7 (Nisan), as below.
+        let raw = month.rawValue
+        let civil = raw >= HebrewMonth.TISHREI.rawValue
+            ? raw - 6
+            : raw + (isLeapYear(year: year) ? 7 : 6)
+        return Int64(BenJoffeHebrew.toRd(Int32(truncatingIfNeeded: year),
+                                         UInt32(truncatingIfNeeded: civil),
+                                         UInt32(truncatingIfNeeded: day)))
+    }
     func days<R: Sequence<Int>>(inMonths months: R) -> Int {
         return months.reduce(0) { $0 + daysInMonth(month: HebrewMonth(rawValue: $1)!, year: year) }
     }
@@ -189,6 +220,26 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
     ///   ``init(validatingAbsdate:)`` to get an error instead.
     public init(absdate: Int64) {
         precondition(absdate >= HDate.minAbsDate, "HDate before 1 Tishrei 1: absdate \(absdate)")
+        if fastAbsDateRange.contains(absdate) {
+            let (year, len, doy) = BenJoffeHebrew.rdToYearLenDoy(Int32(truncatingIfNeeded: absdate))
+            let (civil, day) = BenJoffeHebrew.monthDay(doy: doy, len: len)
+            // Civil Tishrei = 1 ... Adar (I) = 6, then in a leap year Adar II = 7.
+            let raw: Int
+            if civil < 6 {
+                raw = Int(civil) + 6
+            } else if civil == 6 {
+                raw = HebrewMonth.ADAR_I.rawValue
+            } else if len > 355 {
+                raw = civil == 7 ? HebrewMonth.ADAR_II.rawValue : Int(civil) - 7
+            } else {
+                raw = Int(civil) - 6
+            }
+            self.yy = Int(year)
+            self.mm = HebrewMonth(rawValue: raw)!
+            self.dd = Int(day)
+            self.absdate = absdate
+            return
+        }
         var year = Int(Double(absdate - epoch) / 365.24682220597794)
         while newYear(year: year) <= absdate {
             year += 1

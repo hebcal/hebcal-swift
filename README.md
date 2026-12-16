@@ -179,3 +179,18 @@ if let havdalah8_5 = havdalah8_5Deg {
 - The `for date:` parameter in these functions is used to determine the day for the solar calculations; the calendar date is taken in the given `timeZone`. Ensure it corresponds to the correct day of the week (Friday for candle lighting, Saturday for Havdalah).
 - Calculations for locations in polar regions (where sunset/sunrise might not occur or behave differently) will return `nil` if the requested solar event does not happen or cannot be calculated.
 - For other solar times (sunrise, solar noon, dawn/dusk at an arbitrary angle, elevation-adjusted sunrise/sunset), use `AstronomicalCalendar` directly, e.g. `AstronomicalCalendar(geoLocation: GeoLocation(latitude: lat, longitude: lon, elevation: meters, timeZone: tz), date: date).getSunrise()`.
+
+## Performance and third-party code
+
+Hebrew ↔ R.D. conversions use a Swift port of Ben Joffe's fast Hebrew calendar
+algorithm ([article](https://www.benjoffe.com/fast-hebrew-date),
+[C++ source](https://github.com/benjoffe/fast-world-calendars/blob/main/hebrew/algorithms/benjoffe.hpp)).
+The port lives in `Sources/Hebcal/BenJoffeHebrew.swift` and remains under the
+MIT License (Copyright (c) 2026 Ben Joffe), as stated at the top of that file.
+The rest of Hebcal is GPL-2.0.
+
+Micro-benchmarks are in a separate package:
+
+```sh
+cd Benchmarks && swift run -c release
+```
