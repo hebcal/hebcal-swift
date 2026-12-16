@@ -7,7 +7,8 @@ struct HolidayTests {
     static func dated(_ events: [HEvent]) -> [String] {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
-        return events.map { "\(formatter.string(from: $0.hdate.greg())) \($0.desc)" }
+        // A date greg() can't convert shows as "?", which fails the comparison.
+        return events.map { "\((try? $0.hdate.greg()).map(formatter.string) ?? "?") \($0.desc)" }
     }
 
     @Test func allHolidaysCount() throws {

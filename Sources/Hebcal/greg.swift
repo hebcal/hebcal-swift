@@ -31,27 +31,84 @@ func dayOfYear(year: Int, month: Int, day: Int) -> Int {
     return days
 }
 
+public enum GregorianError: Error, Equatable, Sendable {
+    /// The absolute (R.D.) day number does not fit in an `Int32` (dates more
+    /// than about 5.8 million years from 1 CE).
+    case absDateOutOfRange
+    /// `Calendar` cannot represent the date. Foundation's range is narrower
+    /// than `Int32` day numbers: on Linux it ends somewhere between the years
+    /// 100,000 and 1,000,000.
+    case unrepresentableDate
+}
+
 /// The absolute (R.D.) day number of the day `date` falls on in the current calendar.
-public func greg2abs(date: Date) -> Int64 {
-    return greg2abs(date: date, calendar: .current)
+///
+/// - Throws: ``GregorianError/absDateOutOfRange`` if it does not fit in an `Int32`,
+///   and ``GregorianError/unrepresentableDate`` if the calendar cannot represent it.
+public func greg2abs(date: Date) throws(GregorianError) -> Int32 {
+    return try greg2abs(date: date, calendar: .current)
 }
 
 /// The absolute (R.D.) day number of the day `date` falls on in `calendar`: the
 /// number of days elapsed since the (imaginary) Gregorian date Sunday,
 /// December 31, 1 BC.
-public func greg2abs(date: Date, calendar: Calendar) -> Int64 {
-    let ymd = calendar.dateComponents([.year, .month, .day], from: date)
-    return greg2abs(year: ymd.year!, month: ymd.month!, day: ymd.day!)
+///
+/// - Throws: ``GregorianError/absDateOutOfRange`` if it does not fit in an `Int32`,
+///   and ``GregorianError/unrepresentableDate`` if `calendar` cannot represent it.
+public func greg2abs(date: Date, calendar: Calendar) throws(GregorianError) -> Int32 {
+    guard let rd = Int32(exactly: try greg2absWide(date: date, calendar: calendar)) else {
+        throw .absDateOutOfRange
+    }
+    return rd
 }
 
-/// The absolute (R.D.) day number of a proleptic Gregorian date.
+/// R.D. day number of 1 January 1970.
+private let unixEpochAbs: Double = 719_163
+
+/// How far the calendar's answer may be from the day count of the raw time
+/// interval: enough for any time zone, and for Foundation's Gregorian calendar
+/// using Julian dates before 1582 (about 50 days apart by 4713 BCE).
+private let maxCalendarDrift: Int64 = 1000
+
+/// `greg2abs(date:calendar:)` without the `Int32` range check, for callers that
+/// need to know which side of the range an out-of-range date is on.
+func greg2absWide(date: Date, calendar: Calendar) throws(GregorianError) -> Int64 {
+    // Outside its range, Foundation returns wrong components rather than
+    // failing (e.g. year 506,713 for a date 7 million years out), so check the
+    // calendar's answer against the day count of the time interval itself.
+    let estimate = (date.timeIntervalSince1970 / 86400).rounded(.down) + unixEpochAbs
+    guard estimate > Double(Int32.min) - 1000, estimate < Double(Int32.max) + 1000 else {
+        throw .absDateOutOfRange
+    }
+    let ymd = calendar.dateComponents([.era, .year, .month, .day], from: date)
+    guard let yearOfEra = ymd.year, let month = ymd.month, let day = ymd.day else {
+        throw .unrepresentableDate
+    }
+    // Era 0 is BCE: year N BCE is astronomical year 1 - N.
+    let year = ymd.era == 0 ? 1 - yearOfEra : yearOfEra
+    let absdate = greg2abs(year: year, month: month, day: day)
+    guard Swift.abs(absdate - Int64(estimate)) <= maxCalendarDrift else {
+        throw .unrepresentableDate
+    }
+    return absdate
+}
+
+/// The absolute (R.D.) day number of a proleptic Gregorian date, in 64 bits so
+/// that any year Foundation produces fits.
 func greg2abs(year: Int, month: Int, day: Int) -> Int64 {
     let priorYears = Int64(year - 1)
     return Int64(dayOfYear(year: year, month: month, day: day)) +
-        365 * priorYears +      // days in prior years
-        priorYears / 4 -        // + Julian leap years
-        priorYears / 100 +      // - century years
-        priorYears / 400        // + Gregorian leap years
+        365 * priorYears +              // days in prior years
+        floorDiv(priorYears, 4) -       // + Julian leap years
+        floorDiv(priorYears, 100) +     // - century years
+        floorDiv(priorYears, 400)       // + Gregorian leap years
+}
+
+/// `a / b` rounded down, so that years and days before 1 CE come out right
+/// (Swift's `/` rounds toward zero). `b` must be positive.
+@inline(__always)
+private func floorDiv(_ a: Int64, _ b: Int64) -> Int64 {
+    return a >= 0 ? a / b : (a + 1) / b - 1
 }
 
 func daysInMonth(month: Int, year: Int) -> Int {
@@ -67,10 +124,13 @@ func daysInMonth(month: Int, year: Int) -> Int {
 /// Historical Calendars" by E. M. Reingold, N. Dershowitz, and S. M. Clamen,
 /// Software--Practice and Experience, Volume 23, Number 4 (April, 1993),
 /// pages 383-404 for an explanation.
-public func abs2greg(absdate: Int64, calendar: Calendar) -> Date {
-    let d0 = absdate - 1
-    let n400 = d0 / 146097
-    let d1 = d0 % 146097
+///
+/// - Throws: ``GregorianError/unrepresentableDate`` if `calendar` cannot
+///   represent the date.
+public func abs2greg(absdate: Int32, calendar: Calendar) throws(GregorianError) -> Date {
+    let d0 = Int64(absdate) - 1
+    let n400 = floorDiv(d0, 146097)
+    let d1 = d0 - n400 * 146097
     let n100 = d1 / 36524
     let d2 = d1 % 36524
     let n4 = d2 / 1461
@@ -80,7 +140,7 @@ public func abs2greg(absdate: Int64, calendar: Calendar) -> Date {
     let year = Int(400 * n400 + 100 * n100 + 4 * n4 + n1)
     if n100 == 4 || n1 == 4 {
         // Last day of a leap year
-        return DateComponents(calendar: calendar, year: year, month: 12, day: 31).date!
+        return try date(calendar: calendar, year: year, month: 12, day: 31)
     }
 
     var day = Int(d3 % 365) + 1
@@ -89,5 +149,13 @@ public func abs2greg(absdate: Int64, calendar: Calendar) -> Date {
         day -= daysInMonth(month: month, year: year + 1)
         month += 1
     }
-    return DateComponents(calendar: calendar, year: year + 1, month: month, day: day).date!
+    return try date(calendar: calendar, year: year + 1, month: month, day: day)
+}
+
+/// Midnight on the given day in `calendar`.
+private func date(calendar: Calendar, year: Int, month: Int, day: Int) throws(GregorianError) -> Date {
+    guard let date = DateComponents(calendar: calendar, year: year, month: month, day: day).date else {
+        throw .unrepresentableDate
+    }
+    return date
 }

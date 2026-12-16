@@ -5,9 +5,9 @@
 import Foundation
 
 /// Start of the first Daf Yomi cycle, 11 September 1923.
-private let osday = greg2abs(year: 1923, month: 9, day: 11)
+private let osday = Int32(greg2abs(year: 1923, month: 9, day: 11))
 /// Start of the 8th cycle, 24 June 1975, after which Shekalim has 22 dapim instead of 13.
-private let nsday = greg2abs(year: 1975, month: 6, day: 24)
+private let nsday = Int32(greg2abs(year: 1975, month: 6, day: 24))
 
 public struct Daf: Equatable, Sendable {
     public let name: String
@@ -66,13 +66,14 @@ public enum DafYomiError: Error {
 }
 
 /// The Babylonian Talmud page studied on `date` in the Daf Yomi cycle.
-/// Throws `DafYomiError.beforeCycleBegan` before 11 September 1923.
+/// Throws `DafYomiError.beforeCycleBegan` before 11 September 1923, and
+/// ``GregorianError`` if the date's day number does not fit in an `Int32`.
 public func dafYomi(date: Date) throws -> Daf {
-    let cday = greg2abs(date: date)
+    let cday = try greg2abs(date: date)
     if cday < osday {
         throw DafYomiError.beforeCycleBegan
     }
-    let cycleNum: Int64
+    let cycleNum: Int32
     let dayNum: Int
     if cday >= nsday { // "new" cycle
         cycleNum = 8 + (cday - nsday) / 2711

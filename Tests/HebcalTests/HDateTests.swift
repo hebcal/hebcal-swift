@@ -157,9 +157,43 @@ struct HDateTests {
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let farFuture = DateComponents(calendar: calendar, year: 100_000, month: 1, day: 1).date!
         #expect(throws: HDateError.afterLastHebrewDate) { try HDate(date: farFuture, calendar: calendar) }
-        // Beyond Int32 entirely (greg2abs is Int64).
+        // Beyond Int32 entirely.
         let veryFarFuture = Date(timeIntervalSince1970: 7_000_000 * 365.2425 * 86400)
         #expect(throws: HDateError.afterLastHebrewDate) { try HDate(date: veryFarFuture, calendar: calendar) }
+    }
+
+    @Test func gregorianHelpers() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let date = DateComponents(calendar: calendar, year: 2024, month: 10, day: 3).date!
+        #expect(try greg2abs(date: date, calendar: calendar) == 739162)
+        #expect(try abs2greg(absdate: 739162, calendar: calendar) == date)
+        // greg2abs and abs2greg round-trip from the first HDate through the last.
+        for absdate in stride(from: HDate.minAbsDate, through: HDate.maxAbsDate, by: 997) {
+            let d = try abs2greg(absdate: absdate, calendar: calendar)
+            let back = try greg2abs(date: d, calendar: calendar)
+            if back != absdate {
+                Issue.record("\(absdate) -> \(calendar.dateComponents([.era, .year, .month, .day], from: d)) -> \(back)")
+            }
+        }
+        #expect(try HDate(absdate: HDate.maxAbsDate).greg() > date)
+
+        let tooFar = Date(timeIntervalSince1970: 7_000_000 * 365.2425 * 86400)
+        #expect(throws: GregorianError.absDateOutOfRange) { try greg2abs(date: tooFar, calendar: calendar) }
+        let pastFoundation = Date(timeIntervalSince1970: 3_000_000 * 365.2425 * 86400)
+        #expect(throws: GregorianError.unrepresentableDate) {
+            try greg2abs(date: pastFoundation, calendar: calendar)
+        }
+        // BCE days, including year 0 (1 BCE) and the first HDate.
+        for absdate in [HDate.minAbsDate, -366, -365, -1, 0, 1] as [Int32] {
+            let d = try abs2greg(absdate: absdate, calendar: calendar)
+            #expect(try greg2abs(date: d, calendar: calendar) == absdate)
+            #expect(try HDate(date: d, calendar: calendar).abs() == absdate)
+        }
+        #expect(try HDate(date: abs2greg(absdate: HDate.minAbsDate, calendar: calendar), calendar: calendar)
+                == HDate(yy: 1, mm: .TISHREI, dd: 1))
+        // Within Int32, but past what Foundation's calendar can build.
+        #expect(throws: GregorianError.unrepresentableDate) { try abs2greg(absdate: .max, calendar: calendar) }
     }
 
     @Test func sedraLookupInOtherYears() throws {

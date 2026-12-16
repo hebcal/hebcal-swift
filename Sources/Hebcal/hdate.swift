@@ -194,9 +194,16 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
 
     /// The Hebrew date of the Gregorian day `date` falls on in `calendar`.
     ///
-    /// - Throws: ``HDateError`` if the date is outside ``minAbsDate``...``maxAbsDate``.
+    /// - Throws: ``HDateError`` if the date is outside ``minAbsDate``...``maxAbsDate``,
+    ///   including a date too far out for `calendar` to break into components.
     public convenience init(date: Date, calendar: Calendar) throws(HDateError) {
-        try self.init(absdate: HDate.checkedAbsDate(greg2abs(date: date, calendar: calendar)))
+        let absdate: Int64
+        do {
+            absdate = try greg2absWide(date: date, calendar: calendar)
+        } catch {
+            throw date.timeIntervalSinceReferenceDate < 0 ? .beforeFirstHebrewDate : .afterLastHebrewDate
+        }
+        try self.init(absdate: HDate.checkedAbsDate(absdate))
     }
 
     /// Same as ``init(absdate:)``, which now validates its argument too. Takes an
@@ -297,8 +304,12 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
     }
 
     /// This date as a `Date` at midnight in the current calendar.
-    public func greg() -> Date {
-        return abs2greg(absdate: Int64(rd), calendar: .current)
+    ///
+    /// - Throws: ``GregorianError/unrepresentableDate`` if the current calendar
+    ///   cannot represent it (not the case with Foundation's Gregorian calendar,
+    ///   whose range covers every `HDate`).
+    public func greg() throws(GregorianError) -> Date {
+        return try abs2greg(absdate: rd, calendar: .current)
     }
 
     /// The day of the week of this date.

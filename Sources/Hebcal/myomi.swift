@@ -77,7 +77,12 @@ private let mishnayot: [MishnaYomi] = [
 ]
 
 /// Start of the first Mishna Yomi cycle, 20 May 1947.
-private let mishnaYomiStart = greg2abs(year: 1947, month: 5, day: 20)
+private let mishnaYomiStart = Int32(greg2abs(year: 1947, month: 5, day: 20))
+
+public enum MishnaYomiError: Error, Equatable, Sendable {
+    /// The date is before the first Mishna Yomi cycle began, on 20 May 1947.
+    case beforeCycleBegan
+}
 
 private let numMishnayot = 4192
 private let numDays = numMishnayot / 2
@@ -108,8 +113,15 @@ public final class MishnaYomiIndex: Sendable {
         days = (0..<numDays).map { (all[2 * $0], all[2 * $0 + 1]) }
     }
 
-    public func lookup(date: Date) -> (Mishna, Mishna) {
-        let abs = greg2abs(date: date)
+    /// The pair of mishnayot studied on `date`.
+    ///
+    /// - Throws: ``MishnaYomiError/beforeCycleBegan`` before 20 May 1947, and
+    ///   ``GregorianError`` if the date's day number does not fit in an `Int32`.
+    public func lookup(date: Date) throws -> (Mishna, Mishna) {
+        let abs = try greg2abs(date: date)
+        guard abs >= mishnaYomiStart else {
+            throw MishnaYomiError.beforeCycleBegan
+        }
         let dayNum = Int(abs - mishnaYomiStart) % numDays
         return days[dayNum]
     }

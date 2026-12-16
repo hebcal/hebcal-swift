@@ -34,10 +34,27 @@ struct LearningScheduleTests {
         (date(2024, 4, 5), Mishna(tractate: "Nedarim", chap: 11, verse: 12),
          Mishna(tractate: "Nazir", chap: 1, verse: 1), "Nedarim 11:12-Nazir 1:1"),
     ])
-    func mishnaYomi(date: Date, first: Mishna, second: Mishna, formatted: String) {
-        let pair = MishnaYomiIndex().lookup(date: date)
+    func mishnaYomi(date: Date, first: Mishna, second: Mishna, formatted: String) throws {
+        let pair = try MishnaYomiIndex().lookup(date: date)
         #expect(pair.0 == first)
         #expect(pair.1 == second)
         #expect(formatMishnaYomi(pair: pair) == formatted)
+    }
+
+    @Test func mishnaYomiBeforeFirstCycle() {
+        // Used to crash with a negative array index.
+        #expect(throws: MishnaYomiError.beforeCycleBegan) {
+            try MishnaYomiIndex().lookup(date: Self.date(1947, 5, 19))
+        }
+    }
+
+    @Test func farFutureDatesThrow() {
+        // Past Int32 day numbers.
+        let date = Date(timeIntervalSince1970: 7_000_000 * 365.2425 * 86400)
+        #expect(throws: GregorianError.absDateOutOfRange) { try Hebcal.dafYomi(date: date) }
+        #expect(throws: GregorianError.absDateOutOfRange) { try MishnaYomiIndex().lookup(date: date) }
+        // Within Int32 but past Foundation's calendar, which returns wrong components.
+        let date2 = Date(timeIntervalSince1970: 3_000_000 * 365.2425 * 86400)
+        #expect(throws: GregorianError.unrepresentableDate) { try Hebcal.dafYomi(date: date2) }
     }
 }
