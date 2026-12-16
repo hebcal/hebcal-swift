@@ -14,15 +14,23 @@ import Foundation
 import Hebcal
 
 let now = Date()
-let hdate = HDate(date: now, calendar: .current)
+let hdate = try HDate(date: now, calendar: .current)
 
 print(hdate.render(lang: TranslationLang.en))
 
-let sedra = Sedra(year: hdate.yy, il: false)
-let parsha = sedra.lookup(hdate: hdate, lang: TranslationLang.en)
+let sedra = try Sedra(year: hdate.yy, il: false)
+let parsha = try sedra.lookup(hdate: hdate, lang: TranslationLang.en)
 
 print(parsha)
 ```
+
+`HDate` supports 1 Tishrei 1 through 29 Elul 65535 (`HDate.minAbsDate` ...
+`HDate.maxAbsDate`). Its initializers, its navigation methods (`next()`,
+`prev()`, `onOrAfter(dayOfWeek:)` ...) and the calendar functions that take a
+year (`daysInYear(year:)`, `hebrew2abs(year:month:day:)`,
+`getHolidaysForYear(year:il:)`, `Sedra(year:il:)` ...) throw `HDateError` for
+anything out of range, including a day that isn't in its month, rather than
+crashing.
 
 ## Counting the Omer
 
@@ -31,7 +39,7 @@ print(parsha)
 ```swift
 import Hebcal
 
-let hdate = HDate(yy: 5784, mm: .NISAN, dd: 25)
+let hdate = try HDate(yy: 5784, mm: .NISAN, dd: 25)
 if let omer = OmerEvent(hdate: hdate) {  // nil outside the Omer
     print(omer.render(lang: .en))        // 10th day of the Omer
     print(omer.getTodayIs(lang: .en))    // Today is 10 days, which are 1 week and 3 days of the Omer

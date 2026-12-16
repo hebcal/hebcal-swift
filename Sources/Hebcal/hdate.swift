@@ -29,18 +29,22 @@ func dayOfWeekIndex(_ absdate: Int64) -> Int {
 public enum HDateError: Error, Equatable, Sendable {
     /// The date is before 1 Tishrei 1, the first day of the Hebrew calendar.
     case beforeFirstHebrewDate
-    /// The date is after 29 Elul ``HDate/maxYear``, the last day whose absolute
-    /// day number fits in 32 bits.
+    /// The date is after 29 Elul ``HDate/maxYear`` (65535, the largest year
+    /// stored in 16 bits).
     case afterLastHebrewDate
     /// The day is not between 1 and the number of days in the month.
     case dayOutOfRange
 }
 
-/// Checks that `year` is one the calendar functions support.
+/// Throws unless `year` is in `1...maxYear`.
 @inline(__always)
-private func checkYear(_ year: Int, _ function: StaticString = #function) {
-    precondition(year >= 1 && year <= HDate.maxYear,
-                 "\(function): Hebrew year \(year) is outside 1...\(HDate.maxYear)")
+private func validateYear(_ year: Int, maxYear: Int = HDate.maxYear) throws(HDateError) {
+    guard year >= 1 else {
+        throw .beforeFirstHebrewDate
+    }
+    guard year <= maxYear else {
+        throw .afterLastHebrewDate
+    }
 }
 
 /// Whether the Hebrew `year` is a leap year (has 13 months).
@@ -63,42 +67,48 @@ public func monthsInYear(year: Int) -> Int {
 /// was mutated without synchronization and crashed when HDates were created on
 /// several threads at once.)
 ///
-/// - Precondition: `year` is in `1...HDate.maxYear + 1`.
-func elapsedDays(year: Int) -> Int64 {
-    precondition(year >= 1 && year <= HDate.maxYear + 1, "Hebrew year \(year) is out of range")
-    // Unsigned: for the last years the day count exceeds Int32.max.
-    return Int64(UInt32(bitPattern: BenJoffeHebrew.yearToRd(Int32(truncatingIfNeeded: year))))
+/// - Throws: ``HDateError`` unless `year` is in `1...HDate.maxYear + 1`.
+func elapsedDays(year: Int) throws(HDateError) -> Int64 {
+    try validateYear(year, maxYear: HDate.maxYear + 1)
+    return Int64(BenJoffeHebrew.yearToRd(Int32(truncatingIfNeeded: year)))
 }
 
 /// Number of days in the Hebrew `year`.
 ///
-/// - Precondition: `year` is in `1...HDate.maxYear`.
-public func daysInYear(year: Int) -> Int {
-    checkYear(year)
+/// - Throws: ``HDateError`` unless `year` is in `1...HDate.maxYear`.
+public func daysInYear(year: Int) throws(HDateError) -> Int {
+    try validateYear(year)
     return Int(BenJoffeHebrew.yearSize(Int32(truncatingIfNeeded: year)))
 }
 
 /// Whether Cheshvan has 30 days in the Hebrew `year`.
-public func longCheshvan(year: Int) -> Bool {
-    return daysInYear(year: year) % 10 == 5
+///
+/// - Throws: ``HDateError`` unless `year` is in `1...HDate.maxYear`.
+public func longCheshvan(year: Int) throws(HDateError) -> Bool {
+    return try daysInYear(year: year) % 10 == 5
 }
 
 /// Whether Kislev has 29 days in the Hebrew `year`.
-public func shortKislev(year: Int) -> Bool {
-    return daysInYear(year: year) % 10 == 3
+///
+/// - Throws: ``HDateError`` unless `year` is in `1...HDate.maxYear`.
+public func shortKislev(year: Int) throws(HDateError) -> Bool {
+    return try daysInYear(year: year) % 10 == 3
 }
 
 /// Number of days (29 or 30) in the Hebrew `month` of `year`.
-public func daysInMonth(month: HebrewMonth, year: Int) -> Int {
+///
+/// - Throws: ``HDateError`` unless `year` is in `1...HDate.maxYear`.
+public func daysInMonth(month: HebrewMonth, year: Int) throws(HDateError) -> Int {
+    try validateYear(year)
     switch month {
     case .IYYAR, .TAMUZ, .ELUL, .TEVET, .ADAR_II:
         return 29
     case .ADAR_I:
         return isLeapYear(year: year) ? 30 : 29
     case .CHESHVAN:
-        return longCheshvan(year: year) ? 30 : 29
+        return try longCheshvan(year: year) ? 30 : 29
     case .KISLEV:
-        return shortKislev(year: year) ? 29 : 30
+        return try shortKislev(year: year) ? 29 : 30
     default:
         return 30
     }
@@ -108,24 +118,23 @@ public func daysInMonth(month: HebrewMonth, year: Int) -> Int {
 /// the month; it then counts forward or back from day 1. Adar II in a non-leap
 /// year is the month after Adar (Nisan).
 ///
-/// - Precondition: `year` is in `1...HDate.maxYear`.
-public func hebrew2abs(year: Int, month: HebrewMonth, day: Int) -> Int64 {
-    checkYear(year)
+/// - Throws: ``HDateError`` unless `year` is in `1...HDate.maxYear`.
+public func hebrew2abs(year: Int, month: HebrewMonth, day: Int) throws(HDateError) -> Int64 {
+    try validateYear(year)
     // HebrewMonth numbers Nisan = 1; BenJoffeHebrew numbers Tishrei = 1.
     let raw = month.rawValue
     let civil = raw >= HebrewMonth.TISHREI.rawValue
         ? raw - 6
         : raw + (isLeapYear(year: year) ? 7 : 6)
-    // Day 1 of a month of a supported year always fits in 32 bits; `day` is
-    // added in 64 bits so that any `day` is accepted.
+    // `day` is added in 64 bits so that any `day` is accepted.
     let firstOfMonth = BenJoffeHebrew.toRd(Int32(truncatingIfNeeded: year),
                                           UInt32(truncatingIfNeeded: civil), 1)
     return Int64(firstOfMonth) + Int64(day - 1)
 }
 
 /// Absolute (R.D.) day number of 1 Tishrei of the Hebrew `year`.
-func newYear(year: Int) -> Int64 {
-    return epoch + elapsedDays(year: year)
+func newYear(year: Int) throws(HDateError) -> Int64 {
+    return try epoch + elapsedDays(year: year)
 }
 
 /// A date in the Hebrew calendar, from 1 Tishrei 1 (``HDate/minAbsDate``) through
@@ -137,20 +146,19 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
     /// (Monday, 7 October 3761 BCE in the proleptic Julian calendar).
     public static let minAbsDate: Int64 = epoch + 1
 
-    /// The last supported Hebrew year: the last whose days all have absolute
-    /// day numbers that fit in an `Int32`.
-    public static let maxYear: Int = 5_883_301
+    /// The last supported Hebrew year, the largest that fits in the 16 bits
+    /// used to store it (about 61,775 CE).
+    public static let maxYear: Int = Int(UInt16.max)
 
-    /// Absolute (R.D.) day number of 29 Elul ``maxYear``, the latest supported
-    /// date. Only 78 days short of `Int32.max`.
-    public static let maxAbsDate: Int64 = 2_147_483_569
+    /// Absolute (R.D.) day number of 29 Elul ``maxYear``, the latest supported date.
+    public static let maxAbsDate: Int64 = 22_563_009
 
-    // Stored in 32 bits (and declared in this order so they pack) to keep each
-    // instance in the smallest allocation size class.
+    // Stored compactly, and declared in this order so they pack into 8 bytes,
+    // which keeps each instance in the smallest heap allocation size class.
     private let rd: Int32
-    private let year: Int32
-    private let day: Int32
+    private let year: UInt16
     public let mm: HebrewMonth
+    private let day: UInt8
 
     public var yy: Int { Int(year) }
     public var dd: Int { Int(day) }
@@ -158,82 +166,67 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
 
     /// Creates a Hebrew date. Adar II in a non-leap year is treated as Adar.
     ///
-    /// - Precondition: The date is in ``minAbsDate``...``maxAbsDate``. Use
-    ///   ``init(validatingYY:mm:dd:)`` to get an error instead.
-    public init(yy: Int, mm: HebrewMonth, dd: Int) {
-        precondition(yy >= 1, "HDate before 1 Tishrei 1: \(dd) \(mm) \(yy)")
-        precondition(yy <= HDate.maxYear, "HDate after 29 Elul \(HDate.maxYear): \(dd) \(mm) \(yy)")
+    /// - Throws: ``HDateError/beforeFirstHebrewDate`` if `yy` is less than 1,
+    ///   ``HDateError/afterLastHebrewDate`` if it is more than ``maxYear``, and
+    ///   ``HDateError/dayOutOfRange`` if `dd` is not a day of the month.
+    public init(yy: Int, mm: HebrewMonth, dd: Int) throws(HDateError) {
         let month = (mm == .ADAR_II && !isLeapYear(year: yy)) ? HebrewMonth.ADAR_I : mm
-        let absdate = hebrew2abs(year: yy, month: month, day: dd)
-        precondition(absdate >= HDate.minAbsDate, "HDate before 1 Tishrei 1: \(dd) \(month) \(yy)")
-        precondition(absdate <= HDate.maxAbsDate, "HDate after 29 Elul \(HDate.maxYear): \(dd) \(month) \(yy)")
-        self.rd = Int32(absdate)
-        self.year = Int32(yy)
-        self.day = Int32(dd)
+        let monthLength = try daysInMonth(month: month, year: yy)
+        guard dd >= 1 && dd <= monthLength else {
+            throw .dayOutOfRange
+        }
+        self.rd = Int32(truncatingIfNeeded: try hebrew2abs(year: yy, month: month, day: dd))
+        self.year = UInt16(truncatingIfNeeded: yy)
         self.mm = month
+        self.day = UInt8(truncatingIfNeeded: dd)
     }
 
-    /// Creates a Hebrew date, checking that it is in ``minAbsDate``...``maxAbsDate``
-    /// and that `dd` is a day of the month. Adar II in a non-leap year is treated
-    /// as Adar.
-    public convenience init(validatingYY yy: Int, mm: HebrewMonth, dd: Int) throws {
-        guard yy >= 1 else {
-            throw HDateError.beforeFirstHebrewDate
-        }
-        guard yy <= HDate.maxYear else {
-            throw HDateError.afterLastHebrewDate
-        }
-        let month = (mm == .ADAR_II && !isLeapYear(year: yy)) ? HebrewMonth.ADAR_I : mm
-        guard (1...daysInMonth(month: month, year: yy)).contains(dd) else {
-            throw HDateError.dayOutOfRange
-        }
-        self.init(yy: yy, mm: month, dd: dd)
+    /// Same as ``init(yy:mm:dd:)``, which now validates its arguments too.
+    @available(*, deprecated, renamed: "init(yy:mm:dd:)")
+    public convenience init(validatingYY yy: Int, mm: HebrewMonth, dd: Int) throws(HDateError) {
+        try self.init(yy: yy, mm: mm, dd: dd)
     }
 
     /// The Hebrew date of the Gregorian day `date` falls on in `calendar`.
     ///
-    /// - Precondition: The date is in ``minAbsDate``...``maxAbsDate``.
-    public convenience init(date: Date, calendar: Calendar) {
-        self.init(absdate: greg2abs(date: date, calendar: calendar))
+    /// - Throws: ``HDateError`` if the date is outside ``minAbsDate``...``maxAbsDate``.
+    public convenience init(date: Date, calendar: Calendar) throws(HDateError) {
+        try self.init(absdate: greg2abs(date: date, calendar: calendar))
     }
 
-    /// The Hebrew date of the absolute (R.D.) day number `absdate`, checking that
-    /// it is in ``minAbsDate``...``maxAbsDate``.
-    public convenience init(validatingAbsdate absdate: Int64) throws {
-        guard absdate >= HDate.minAbsDate else {
-            throw HDateError.beforeFirstHebrewDate
-        }
-        guard absdate <= HDate.maxAbsDate else {
-            throw HDateError.afterLastHebrewDate
-        }
-        self.init(absdate: absdate)
+    /// Same as ``init(absdate:)``, which now validates its argument too.
+    @available(*, deprecated, renamed: "init(absdate:)")
+    public convenience init(validatingAbsdate absdate: Int64) throws(HDateError) {
+        try self.init(absdate: absdate)
     }
 
     /// The Hebrew date of the absolute (R.D.) day number `absdate`.
     ///
-    /// - Precondition: `absdate` is in ``minAbsDate``...``maxAbsDate``. Use
-    ///   ``init(validatingAbsdate:)`` to get an error instead.
-    public init(absdate: Int64) {
-        precondition(absdate >= HDate.minAbsDate, "HDate before 1 Tishrei 1: absdate \(absdate)")
-        precondition(absdate <= HDate.maxAbsDate, "HDate after 29 Elul \(HDate.maxYear): absdate \(absdate)")
+    /// - Throws: ``HDateError/beforeFirstHebrewDate`` if `absdate` is less than
+    ///   ``minAbsDate`` and ``HDateError/afterLastHebrewDate`` if it is more than
+    ///   ``maxAbsDate``.
+    public init(absdate: Int64) throws(HDateError) {
+        guard absdate >= HDate.minAbsDate else {
+            throw .beforeFirstHebrewDate
+        }
+        guard absdate <= HDate.maxAbsDate else {
+            throw .afterLastHebrewDate
+        }
         let rd = Int32(truncatingIfNeeded: absdate)
         let (year, len, doy) = BenJoffeHebrew.rdToYearLenDoy(rd)
         let (civil, day) = BenJoffeHebrew.monthDay(doy: doy, len: len)
         // Civil Tishrei = 1 ... Adar (I) = 6, then in a leap year Adar II = 7.
-        let raw: Int
-        if civil < 6 {
-            raw = Int(civil) + 6
-        } else if civil == 6 {
-            raw = HebrewMonth.ADAR_I.rawValue
-        } else if len > 355 {
-            raw = civil == 7 ? HebrewMonth.ADAR_II.rawValue : Int(civil) - 7
-        } else {
-            raw = Int(civil) - 6
+        let month: HebrewMonth
+        switch civil {
+        case 1...5: month = HebrewMonth(rawValue: Int(civil) + 6) ?? .TISHREI
+        case 6: month = .ADAR_I
+        case 7 where len > 355: month = .ADAR_II
+        default: month = HebrewMonth(rawValue: Int(civil) - (len > 355 ? 7 : 6)) ?? .ELUL
         }
         self.rd = rd
-        self.year = year
-        self.day = Int32(day)
-        self.mm = HebrewMonth(rawValue: raw)!
+        self.year = UInt16(truncatingIfNeeded: year)
+        self.mm = month
+        self.day = UInt8(truncatingIfNeeded: day)
     }
 
     // MARK: Comparable, Hashable
@@ -259,21 +252,19 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
     }
 
     /// Decodes `yy`, `mm` and `dd`. Any encoded `absdate` is ignored and recomputed.
-    /// Throws `DecodingError.dataCorrupted` for a date outside
-    /// ``minAbsDate``...``maxAbsDate``.
+    /// Throws `DecodingError.dataCorrupted` for a date that ``init(yy:mm:dd:)`` rejects.
     public convenience init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let yy = try container.decode(Int.self, forKey: .yy)
         let mm = try container.decode(HebrewMonth.self, forKey: .mm)
         let dd = try container.decode(Int.self, forKey: .dd)
-        guard (1...HDate.maxYear).contains(yy),
-              Int32(exactly: dd) != nil,
-              (HDate.minAbsDate...HDate.maxAbsDate).contains(hebrew2abs(year: yy, month: mm, day: dd)) else {
+        do {
+            try self.init(yy: yy, mm: mm, dd: dd)
+        } catch {
             throw DecodingError.dataCorruptedError(
                 forKey: .yy, in: container,
-                debugDescription: "HDate outside 1 Tishrei 1 ... 29 Elul \(HDate.maxYear): \(dd) \(mm) \(yy)")
+                debugDescription: "Invalid HDate \(dd) \(mm) \(yy): \(error)")
         }
-        self.init(yy: yy, mm: mm, dd: dd)
     }
 
     /// Encodes `absdate` too, so payloads stay readable by older versions of this library.
@@ -303,40 +294,43 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
     }
 
     // MARK: Navigation
+    //
+    // Each throws ``HDateError`` if the result would be outside
+    // ``minAbsDate``...``maxAbsDate``.
 
     /// The next Hebrew date.
-    public func next() -> HDate {
-        return HDate(absdate: absdate + 1)
+    public func next() throws(HDateError) -> HDate {
+        return try HDate(absdate: absdate + 1)
     }
 
     /// The previous Hebrew date.
-    public func prev() -> HDate {
-        return HDate(absdate: absdate - 1)
+    public func prev() throws(HDateError) -> HDate {
+        return try HDate(absdate: absdate - 1)
     }
 
     /// The `dayOfWeek` strictly before this date.
-    public func before(dayOfWeek: DayOfWeek) -> HDate {
-        return HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate - 1))
+    public func before(dayOfWeek: DayOfWeek) throws(HDateError) -> HDate {
+        return try HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate - 1))
     }
 
     /// The `dayOfWeek` on or before this date.
-    public func onOrBefore(dayOfWeek: DayOfWeek) -> HDate {
-        return HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate))
+    public func onOrBefore(dayOfWeek: DayOfWeek) throws(HDateError) -> HDate {
+        return try HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate))
     }
 
     /// The `dayOfWeek` nearest to this date.
-    public func nearest(dayOfWeek: DayOfWeek) -> HDate {
-        return HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate + 3))
+    public func nearest(dayOfWeek: DayOfWeek) throws(HDateError) -> HDate {
+        return try HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate + 3))
     }
 
     /// The `dayOfWeek` on or after this date.
-    public func onOrAfter(dayOfWeek: DayOfWeek) -> HDate {
-        return HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate + 6))
+    public func onOrAfter(dayOfWeek: DayOfWeek) throws(HDateError) -> HDate {
+        return try HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate + 6))
     }
 
     /// The `dayOfWeek` strictly after this date.
-    public func after(dayOfWeek: DayOfWeek) -> HDate {
-        return HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate + 7))
+    public func after(dayOfWeek: DayOfWeek) throws(HDateError) -> HDate {
+        return try HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate + 7))
     }
 
     /// The untranslated month name, e.g. "Sh'vat" or "Adar I".

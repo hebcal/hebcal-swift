@@ -10,8 +10,8 @@ struct HolidayTests {
         return events.map { "\(formatter.string(from: $0.hdate.greg())) \($0.desc)" }
     }
 
-    @Test func allHolidaysCount() {
-        #expect(getAllHolidaysForYear(year: 5783).count == 122)
+    @Test func allHolidaysCount() throws {
+        #expect(try getAllHolidaysForYear(year: 5783).count == 122)
     }
 
     @Test(arguments: [
@@ -19,12 +19,12 @@ struct HolidayTests {
         (5783, false, 100), (5783, true, 104),
         (5784, false, 103), (5784, true, 107),
     ])
-    func holidaysForYearCount(year: Int, il: Bool, expected: Int) {
-        #expect(getHolidaysForYear(year: year, il: il).count == expected)
+    func holidaysForYearCount(year: Int, il: Bool, expected: Int) throws {
+        #expect(try getHolidaysForYear(year: year, il: il).count == expected)
     }
 
-    @Test func modernHolidaysIL() {
-        let events = getHolidaysForYear(year: 5783, il: true).filter { $0.flags.contains(.MODERN_HOLIDAY) }
+    @Test func modernHolidaysIL() throws {
+        let events = try getHolidaysForYear(year: 5783, il: true).filter { $0.flags.contains(.MODERN_HOLIDAY) }
         #expect(Self.dated(events) == [
             "2022-11-01 Yom HaAliyah School Observance",
             "2022-11-06 Yitzhak Rabin Memorial Day",
@@ -42,8 +42,8 @@ struct HolidayTests {
         ])
     }
 
-    @Test func modernHolidaysDiaspora() {
-        let events = getHolidaysForYear(year: 5783, il: false).filter { $0.flags.contains(.MODERN_HOLIDAY) }
+    @Test func modernHolidaysDiaspora() throws {
+        let events = try getHolidaysForYear(year: 5783, il: false).filter { $0.flags.contains(.MODERN_HOLIDAY) }
         #expect(Self.dated(events) == [
             "2022-11-23 Sigd",
             "2023-04-01 Yom HaAliyah",
@@ -55,26 +55,26 @@ struct HolidayTests {
     }
 
     @Test func modernFriSatMoveToThu() throws {
-        let holidays = getHolidaysForYear(year: 5781, il: true)
+        let holidays = try getHolidaysForYear(year: 5781, il: true)
         let ev = try #require(holidays.first { $0.desc == "Yitzhak Rabin Memorial Day" })
         #expect(ev.hdate.description == "11 Cheshvan 5781")
     }
 
     @Test func hebrewLanguageDay() throws {
         let desc = "Hebrew Language Day"
-        #expect(getHolidaysForYear(year: 5772, il: true).first { $0.desc == desc } == nil)
+        #expect(try getHolidaysForYear(year: 5772, il: true).first { $0.desc == desc } == nil)
         // 21 Tevet 5783 falls on Shabbat, so it moves back to Thursday
         let ev = try #require(getHolidaysForYear(year: 5783, il: true).first { $0.desc == desc })
         #expect(ev.hdate.description == "19 Tevet 5783")
         #expect(ev.hdate.dow() == .THU)
         #expect(ev.flags == [.MODERN_HOLIDAY, .IL_ONLY])
         #expect(ev.emoji == "🇮🇱")
-        #expect(getHolidaysForYear(year: 5783, il: false).first { $0.desc == desc } == nil)
+        #expect(try getHolidaysForYear(year: 5783, il: false).first { $0.desc == desc } == nil)
     }
 
     @Test func birkatHachamah() throws {
-        let years = (5650...5920).filter { year in
-            getHolidaysForYear(year: year, il: false).contains { $0.desc == "Birkat Hachamah" }
+        let years = try (5650...5920).filter { year in
+            try getHolidaysForYear(year: year, il: false).contains { $0.desc == "Birkat Hachamah" }
         }
         #expect(years == [5657, 5685, 5713, 5741, 5769, 5797, 5825, 5853, 5881, 5909])
         let ev1 = try #require(getHolidaysForYear(year: 5965, il: false).first { $0.desc == "Birkat Hachamah" })
@@ -86,7 +86,7 @@ struct HolidayTests {
 
     @Test func swordsOfIronWarMemorialDay() throws {
         let desc = "Swords of Iron War Memorial Day"
-        #expect(getHolidaysForYear(year: 5785, il: true).first { $0.desc == desc } == nil)
+        #expect(try getHolidaysForYear(year: 5785, il: true).first { $0.desc == desc } == nil)
         // 24 Tishrei 5787 falls on a Monday, so it is observed on the day itself
         let ev1 = try #require(getHolidaysForYear(year: 5787, il: true).first { $0.desc == desc })
         #expect(ev1.hdate.description == "24 Tishrei 5787")
@@ -104,7 +104,7 @@ struct HolidayTests {
     }
 
     @Test func purimMeshulash() throws {
-        let events = getHolidaysForYear(year: 5785, il: false)
+        let events = try getHolidaysForYear(year: 5785, il: false)
         let shushanPurim = try #require(events.first { $0.desc == "Shushan Purim" })
         #expect(shushanPurim.hdate.description == "15 Adar 5785")
         let meshulash = try #require(events.first { $0.desc == "Purim Meshulash" })
@@ -112,23 +112,24 @@ struct HolidayTests {
     }
 
     @Test(arguments: [
-        (HDate(yy: 5785, mm: .SHVAT, dd: 15), false, ["Tu BiShvat"]),
-        (HDate(yy: 5785, mm: .SIVAN, dd: 2), true, []),
-        (HDate(yy: 5785, mm: .SIVAN, dd: 1), true, ["Rosh Chodesh Sivan"]),
-    ])
-    func holidaysOnDate(hdate: HDate, il: Bool, expected: [String]) {
-        #expect(getHolidaysOnDate(hdate: hdate, il: il).map(\.desc) == expected)
+        (HebrewMonth.SHVAT, 15, false, ["Tu BiShvat"]),
+        (.SIVAN, 2, true, []),
+        (.SIVAN, 1, true, ["Rosh Chodesh Sivan"]),
+    ] as [(HebrewMonth, Int, Bool, [String])])
+    func holidaysOnDate(mm: HebrewMonth, dd: Int, il: Bool, expected: [String]) throws {
+        let hdate = try HDate(yy: 5785, mm: mm, dd: dd)
+        #expect(try getHolidaysOnDate(hdate: hdate, il: il).map(\.desc) == expected)
     }
 
-    @Test func holidaysOnDateFromPrecomputedEvents() {
-        let events = getAllHolidaysForYear(year: 5782)
-        let hdate = HDate(yy: 5782, mm: .TISHREI, dd: 16)
+    @Test func holidaysOnDateFromPrecomputedEvents() throws {
+        let events = try getAllHolidaysForYear(year: 5782)
+        let hdate = try HDate(yy: 5782, mm: .TISHREI, dd: 16)
         #expect(getHolidaysOnDate(events: events, hdate: hdate, il: true).map(\.desc) == ["Sukkot II (CH''M)"])
         #expect(getHolidaysOnDate(events: events, hdate: hdate, il: false).map(\.desc) == ["Sukkot II"])
     }
 
-    @Test func holidaysForYearDiaspora() {
-        #expect(Self.dated(getHolidaysForYear(year: 5771, il: false)) == [
+    @Test func holidaysForYearDiaspora() throws {
+        #expect(try Self.dated(getHolidaysForYear(year: 5771, il: false)) == [
             "2010-09-09 Rosh Hashana",
             "2010-09-10 Rosh Hashana II",
             "2010-09-11 Shabbat Shuva",
@@ -236,8 +237,8 @@ struct HolidayTests {
         ])
     }
 
-    @Test func holidaysForYearIL() {
-        #expect(Self.dated(getHolidaysForYear(year: 5720, il: true)) == [
+    @Test func holidaysForYearIL() throws {
+        #expect(try Self.dated(getHolidaysForYear(year: 5720, il: true)) == [
             "1959-10-03 Rosh Hashana",
             "1959-10-04 Rosh Hashana II",
             "1959-10-05 Tzom Gedaliah",

@@ -207,15 +207,18 @@ public final class Sedra: Sendable {
     let theSedraArray: [Int]
 
     /// The Torah reading schedule of the Hebrew `year`, for Israel (`il`) or the Diaspora.
-    public init(year: Int, il: Bool) {
+    ///
+    /// - Throws: ``HDateError`` unless `year` is in `1...HDate.maxYear`.
+    public init(year: Int, il: Bool) throws(HDateError) {
         self.year = year
         self.il = il
-        let longC = longCheshvan(year: year)
-        let shortK = shortKislev(year: year)
+        let yearLength = try daysInYear(year: year)
+        let longC = yearLength % 10 == 5   // longCheshvan(year:)
+        let shortK = yearLength % 10 == 3  // shortKislev(year:)
         let yearType: YearType = (longC && !shortK) ? .complete
             : (!longC && shortK) ? .incomplete
             : .regular
-        let rh = hebrew2abs(year: year, month: .TISHREI, day: 1)
+        let rh = try hebrew2abs(year: year, month: .TISHREI, day: 1)
         let rhDay = DayOfWeek(rawValue: dayOfWeekIndex(rh))!
         firstSaturday = dayOnOrBefore(dayOfWeek: .SAT, absdate: rh + 6)
         theSedraArray = getSedraArray(leap: isLeapYear(year: year), rhDay: rhDay, yearType: yearType, il: il)
@@ -223,11 +226,13 @@ public final class Sedra: Sendable {
 
     /// The parsha read on the Saturday on or after `absdate`, translated to `lang`,
     /// e.g. "Vayakhel-Pekudei". Returns `nil` when a holiday's reading replaces it.
-    public func lookup(absdate: Int64, lang: TranslationLang) -> String? {
+    ///
+    /// - Throws: ``HDateError`` if `absdate` is in a later year past ``HDate/maxYear``.
+    public func lookup(absdate: Int64, lang: TranslationLang) throws(HDateError) -> String? {
         let saturday = dayOnOrBefore(dayOfWeek: .SAT, absdate: absdate + 6)
         let weekNum = Int((saturday - firstSaturday) / 7)
         if weekNum >= theSedraArray.count {
-            return Sedra(year: year + 1, il: il).lookup(absdate: absdate, lang: lang)
+            return try Sedra(year: year + 1, il: il).lookup(absdate: absdate, lang: lang)
         }
         let index = theSedraArray[weekNum]
         switch index {
@@ -245,8 +250,10 @@ public final class Sedra: Sendable {
     }
 
     /// The parsha read on the Saturday on or after `hdate`. See `lookup(absdate:lang:)`.
-    public func lookup(hdate: HDate, lang: TranslationLang) -> String? {
-        return lookup(absdate: hdate.abs(), lang: lang)
+    ///
+    /// - Throws: ``HDateError`` if `hdate` is past the readings of ``HDate/maxYear``.
+    public func lookup(hdate: HDate, lang: TranslationLang) throws(HDateError) -> String? {
+        return try lookup(absdate: hdate.abs(), lang: lang)
     }
 
     /// The Saturday on which parsha number `parsha` (0 = Bereshit) is read this year,
@@ -259,6 +266,7 @@ public final class Sedra: Sendable {
         guard let idx = theSedraArray.firstIndex(of: parsha) else {
             return nil
         }
-        return HDate(absdate: firstSaturday + Int64(idx * 7))
+        // Every Saturday in theSedraArray is in `year`, which init validated.
+        return try? HDate(absdate: firstSaturday + Int64(idx * 7))
     }
 }

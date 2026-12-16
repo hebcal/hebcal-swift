@@ -30,10 +30,10 @@ struct TranslationTests {
     }
 
     /// Plain Hebrew (.he) never carries nikud; that's what .heNikud is for.
-    @Test func hebrewHolidaysHaveNoNikud() {
+    @Test func hebrewHolidaysHaveNoNikud() throws {
         // Points and cantillation marks, U+0591–U+05C7, less the maqaf (־).
         let nikud = Set((0x0591...0x05C7).compactMap(Unicode.Scalar.init)).subtracting(["\u{05BE}"])
-        let withNikud = getAllHolidaysForYear(year: 5787)
+        let withNikud = try getAllHolidaysForYear(year: 5787)
             .map { lookupTranslation(str: $0.desc, lang: .he) }
             .filter { $0.unicodeScalars.contains(where: nikud.contains) }
         #expect(withNikud.isEmpty, "\(withNikud)")
@@ -45,8 +45,8 @@ struct TranslationTests {
         (.he, "יום כיפור קטן שבט", "יום כיפור קטן"),
         (.heNikud, "יוֹם כִּפּוּר קָטָן שבט", "יוֹם כִּפּוּר קָטָן"),
     ])
-    func yomKippurKatan(lang: TranslationLang, expected: String, brief: String) {
-        let ev = HEvent(hdate: HDate(yy: 5771, mm: .SHVAT, dd: 29),
+    func yomKippurKatan(lang: TranslationLang, expected: String, brief: String) throws {
+        let ev = HEvent(hdate: try HDate(yy: 5771, mm: .SHVAT, dd: 29),
                         desc: "Yom Kippur Katan Sh'vat", flags: [.MINOR_FAST, .YOM_KIPPUR_KATAN])
         #expect(ev.render(lang: lang) == expected)
         #expect(ev.renderBrief(lang: lang) == brief)
@@ -58,8 +58,8 @@ struct TranslationTests {
         (.he, "ראש חודש שבט"),
         (.heNikud, "רֹאשׁ חוֹדֶשׁ שבט"),
     ])
-    func roshChodesh(lang: TranslationLang, expected: String) {
-        let ev = HEvent(hdate: HDate(yy: 5771, mm: .SHVAT, dd: 1),
+    func roshChodesh(lang: TranslationLang, expected: String) throws {
+        let ev = HEvent(hdate: try HDate(yy: 5771, mm: .SHVAT, dd: 1),
                         desc: "Rosh Chodesh Sh'vat", flags: .ROSH_CHODESH)
         #expect(ev.render(lang: lang) == expected)
         #expect(ev.renderBrief(lang: lang) == expected)
@@ -70,8 +70,8 @@ struct TranslationTests {
         (.ashkenazi, "29 Teves 5771"),
         (.he, "כ״ט טבת תשע״א"),
     ])
-    func render(lang: TranslationLang, expected: String) {
-        #expect(HDate(yy: 5771, mm: .TEVET, dd: 29).render(lang: lang) == expected)
+    func render(lang: TranslationLang, expected: String) throws {
+        #expect(try HDate(yy: 5771, mm: .TEVET, dd: 29).render(lang: lang) == expected)
     }
 
     @Test(arguments: [
