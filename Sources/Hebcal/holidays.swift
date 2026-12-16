@@ -325,81 +325,81 @@ extension HEvent {
 
 /// The holidays of the Hebrew `year` observed in Israel (`il`) or the Diaspora, in date order.
 ///
-/// - Throws: ``HDateError`` if `year` is outside `1...HDate.maxYear - 1` (the
-///   holidays at the end of a year depend on the next one).
-public func getHolidaysForYear(year: Int, il: Bool) throws(HDateError) -> [HEvent] {
-    return try getAllHolidaysForYear(year: year).filter { $0.isObserved(il: il) }
+/// - Precondition: `year` is in `1...HDate.maxYear - 1` (the holidays at the
+///   end of a year depend on the next one).
+public func getHolidaysForYear(year: Int, il: Bool) -> [HEvent] {
+    return getAllHolidaysForYear(year: year).filter { $0.isObserved(il: il) }
 }
 
 /// All holidays of the Hebrew `year`, both Israel-only (`IL_ONLY`) and
 /// Diaspora-only (`CHUL_ONLY`), in date order.
 ///
-/// - Throws: ``HDateError`` if `year` is outside `1...HDate.maxYear - 1` (the
-///   holidays at the end of a year depend on the next one).
-public func getAllHolidaysForYear(year: Int) throws(HDateError) -> [HEvent] {
+/// - Precondition: `year` is in `1...HDate.maxYear - 1` (the holidays at the
+///   end of a year depend on the next one).
+public func getAllHolidaysForYear(year: Int) -> [HEvent] {
     // standard holidays that don't shift based on year
-    var events = try staticHolidays.map { h throws(HDateError) in
-        HEvent(hdate: try HDate(yy: year, mm: h.mm, dd: h.dd), desc: h.desc, flags: h.flags, emoji: h.emoji)
+    var events = staticHolidays.map {
+        HEvent(hdate: HDate(yy: year, mm: $0.mm, dd: $0.dd), desc: $0.desc, flags: $0.flags, emoji: $0.emoji)
     }
     // variable holidays
-    let RH = try HDate(yy: year, mm: .TISHREI, dd: 1)
-    let pesach = try HDate(yy: year, mm: .NISAN, dd: 15)
+    let RH = HDate(yy: year, mm: .TISHREI, dd: 1)
+    let pesach = HDate(yy: year, mm: .NISAN, dd: 15)
     let pesachAbs = pesach.abs()
     events.append(contentsOf: [
-        HEvent(hdate: try HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: 7 + RH.abs())),
+        HEvent(hdate: HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: 7 + RH.abs())),
                desc: "Shabbat Shuva", flags: .SPECIAL_SHABBAT,
                emoji: "🕍"),
-        HEvent(hdate: try HDate(yy: year, mm: .TISHREI, dd: 3 + (RH.dow() == .THU ? 1 : 0)),
+        HEvent(hdate: HDate(yy: year, mm: .TISHREI, dd: 3 + (RH.dow() == .THU ? 1 : 0)),
                desc: "Tzom Gedaliah", flags: .MINOR_FAST),
-        HEvent(hdate: try HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: pesachAbs - 43)),
+        HEvent(hdate: HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: pesachAbs - 43)),
                desc: "Shabbat Shekalim", flags: .SPECIAL_SHABBAT,
                emoji: "🕍"),
-        HEvent(hdate: try HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: pesachAbs - 30)),
+        HEvent(hdate: HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: pesachAbs - 30)),
                desc: "Shabbat Zachor", flags: .SPECIAL_SHABBAT,
                emoji: "🕍"),
-        HEvent(hdate: try HDate(absdate: pesachAbs - (pesach.dow() == .TUE ? 33 : 31)),
+        HEvent(hdate: HDate(absdate: pesachAbs - (pesach.dow() == .TUE ? 33 : 31)),
                desc: "Ta'anit Esther", flags: .MINOR_FAST),
-        HEvent(hdate: try HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: pesachAbs - 14) - 7),
+        HEvent(hdate: HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: pesachAbs - 14) - 7),
                desc: "Shabbat Parah", flags: .SPECIAL_SHABBAT,
                emoji: "🕍"),
-        HEvent(hdate: try HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: pesachAbs - 14)),
+        HEvent(hdate: HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: pesachAbs - 14)),
                desc: "Shabbat HaChodesh", flags: .SPECIAL_SHABBAT,
                emoji: "🕍"),
-        HEvent(hdate: try HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: pesachAbs - 1)),
+        HEvent(hdate: HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: pesachAbs - 1)),
                desc: "Shabbat HaGadol", flags: .SPECIAL_SHABBAT,
                emoji: "🕍"),
-        HEvent(hdate: try pesach.prev().dow() == .SAT ?
-                try HDate(absdate: dayOnOrBefore(dayOfWeek: .THU, absdate: pesachAbs)) :
-                try HDate(yy: year, mm: .NISAN, dd: 14),
+        HEvent(hdate: pesach.prev().dow() == .SAT ?
+                HDate(absdate: dayOnOrBefore(dayOfWeek: .THU, absdate: pesachAbs)) :
+                HDate(yy: year, mm: .NISAN, dd: 14),
                desc: "Ta'anit Bechorot", flags: .MINOR_FAST),
-        HEvent(hdate: try HDate(absdate: dayOnOrBefore(
+        HEvent(hdate: HDate(absdate: dayOnOrBefore(
                 dayOfWeek: .SAT,
-                absdate: try HDate(yy: year + 1, mm: .TISHREI, dd: 1).abs() - 4)),
+                absdate: HDate(yy: year + 1, mm: .TISHREI, dd: 1).abs() - 4)),
                desc: "Leil Selichot", flags: .MINOR_HOLIDAY, emoji: "🕍"),
     ])
     if pesach.dow() == .SUN {
-        events.append(HEvent(hdate: try HDate(yy: year, mm: .ADAR_II, dd: 16),
+        events.append(HEvent(hdate: HDate(yy: year, mm: .ADAR_II, dd: 16),
                              desc: "Purim Meshulash", flags: .MINOR_HOLIDAY, emoji: "🎭️"))
     }
     if isLeapYear(year: year) {
-        events.append(HEvent(hdate: try HDate(yy: year, mm: .ADAR_I, dd: 14),
+        events.append(HEvent(hdate: HDate(yy: year, mm: .ADAR_I, dd: 14),
                              desc: "Purim Katan", flags: .MINOR_HOLIDAY, emoji: "🎭️"))
-        events.append(HEvent(hdate: try HDate(yy: year, mm: .ADAR_I, dd: 15),
+        events.append(HEvent(hdate: HDate(yy: year, mm: .ADAR_I, dd: 15),
                              desc: "Shushan Purim Katan", flags: .MINOR_HOLIDAY, emoji: "🎭️"))
     }
     // chanukah
     for i in 2...6 {
         events.append(
-            HEvent(hdate: try HDate(yy: year, mm: .KISLEV, dd: 23 + i),
+            HEvent(hdate: HDate(yy: year, mm: .KISLEV, dd: 23 + i),
                    desc: "Chanukah: \(i) Candles",
                    flags: [.MINOR_HOLIDAY, .CHANUKAH_CANDLES],
                    emoji: chanukahEmoji)
             )
     }
-    let chanukah7 = try shortKislev(year: year)
-        ? HDate(yy: year, mm: .TEVET, dd: 1)
-        : HDate(yy: year, mm: .KISLEV, dd: 30)
-    let chanukah8 = try chanukah7.next()
+    let chanukah7 = shortKislev(year: year) ?
+        HDate(yy: year, mm: .TEVET, dd: 1) :
+        HDate(yy: year, mm: .KISLEV, dd: 30)
+    let chanukah8 = chanukah7.next()
     events.append(contentsOf: [
         HEvent(hdate: chanukah7,
                desc: "Chanukah: 7 Candles",
@@ -409,33 +409,33 @@ public func getAllHolidaysForYear(year: Int) throws(HDateError) -> [HEvent] {
                desc: "Chanukah: 8 Candles",
                flags: [.MINOR_HOLIDAY, .CHANUKAH_CANDLES],
                emoji: chanukahEmoji),
-        HEvent(hdate: try chanukah8.next(),
+        HEvent(hdate: chanukah8.next(),
                desc: "Chanukah: 8th Day",
                flags: .MINOR_HOLIDAY,
                emoji: chanukahEmoji),
     ])
 
     // Tisha BAv and the 3 weeks
-    var tamuz17 = try HDate(yy: year, mm: .TAMUZ, dd: 17)
+    var tamuz17 = HDate(yy: year, mm: .TAMUZ, dd: 17)
     if tamuz17.dow() == .SAT {
-        tamuz17 = try tamuz17.next()
+        tamuz17 = tamuz17.next()
     }
     events.append(HEvent(hdate: tamuz17, desc: "Tzom Tammuz", flags: .MINOR_FAST))
 
-    var av9dt = try HDate(yy: year, mm: .AV, dd: 9)
+    var av9dt = HDate(yy: year, mm: .AV, dd: 9)
     var av9title = "Tish'a B'Av"
     if av9dt.dow() == .SAT {
-        av9dt = try av9dt.next()
+        av9dt = av9dt.next()
         av9title += " (observed)"
     }
     let av9abs = av9dt.abs()
     events.append(contentsOf: [
-        HEvent(hdate: try HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: av9abs)),
+        HEvent(hdate: HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: av9abs)),
                desc: "Shabbat Chazon", flags: .SPECIAL_SHABBAT,
                emoji: "🕍"),
-        HEvent(hdate: try av9dt.prev(), desc: "Erev Tish'a B'Av", flags: [.EREV, .MAJOR_FAST]),
+        HEvent(hdate: av9dt.prev(), desc: "Erev Tish'a B'Av", flags: [.EREV, .MAJOR_FAST]),
         HEvent(hdate: av9dt, desc: av9title, flags: .MAJOR_FAST),
-        HEvent(hdate: try HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: av9abs + 7)),
+        HEvent(hdate: HDate(absdate: dayOnOrBefore(dayOfWeek: .SAT, absdate: av9abs + 7)),
                desc: "Shabbat Nachamu", flags: .SPECIAL_SHABBAT,
                emoji: "🕍"),
     ])
@@ -450,16 +450,16 @@ public func getAllHolidaysForYear(year: Int) throws(HDateError) -> [HEvent] {
         case .TUE where year >= 5764: day = 5
         default: day = 4
         }
-        let tmpDate = try HDate(yy: year, mm: .IYYAR, dd: day)
+        let tmpDate = HDate(yy: year, mm: .IYYAR, dd: day)
         events.append(contentsOf: [
             HEvent(hdate: tmpDate, desc: "Yom HaZikaron", flags: .MODERN_HOLIDAY, emoji: "🇮🇱"),
-            HEvent(hdate: try tmpDate.next(), desc: "Yom HaAtzma'ut", flags: .MODERN_HOLIDAY, emoji: "🇮🇱"),
+            HEvent(hdate: tmpDate.next(), desc: "Yom HaAtzma'ut", flags: .MODERN_HOLIDAY, emoji: "🇮🇱"),
         ])
     }
 
     if year >= 5711 {
         // Yom HaShoah first observed in 1951
-        var nisan27dt = try HDate(yy: year, mm: .NISAN, dd: 27)
+        var nisan27dt = HDate(yy: year, mm: .NISAN, dd: 27)
         /* When the actual date of Yom Hashoah falls on a Friday, the
          * state of Israel observes Yom Hashoah on the preceding
          * Thursday. When it falls on a Sunday, Yom Hashoah is observed
@@ -467,9 +467,9 @@ public func getAllHolidaysForYear(year: Int) throws(HDateError) -> [HEvent] {
          * http://www.ushmm.org/remembrance/dor/calendar/
          */
         if nisan27dt.dow() == .FRI {
-            nisan27dt = try nisan27dt.prev()
+            nisan27dt = nisan27dt.prev()
         } else if nisan27dt.dow() == .SUN {
-            nisan27dt = try nisan27dt.next()
+            nisan27dt = nisan27dt.next()
         }
         events.append(HEvent(hdate: nisan27dt, desc: "Yom HaShoah", flags: .MODERN_HOLIDAY))
     }
@@ -477,14 +477,14 @@ public func getAllHolidaysForYear(year: Int) throws(HDateError) -> [HEvent] {
     for mh in staticModernHolidays where year >= mh.firstYear {
         let h = mh.h
         let flags: HolidayFlags = mh.chul ? .MODERN_HOLIDAY : [.MODERN_HOLIDAY, .IL_ONLY]
-        var hd = try HDate(yy: year, mm: h.mm, dd: h.dd)
+        var hd = HDate(yy: year, mm: h.mm, dd: h.dd)
         let dow = hd.dow()
         if mh.friSatMovetoThu && (dow == .FRI || dow == .SAT) {
-            hd = try hd.onOrBefore(dayOfWeek: .THU)
+            hd = hd.onOrBefore(dayOfWeek: .THU)
         } else if mh.friPostponeToSun && dow == .FRI {
-            hd = try hd.next().next()
+            hd = hd.next().next()
         } else if mh.satPostponeToSun && dow == .SAT {
-            hd = try hd.next()
+            hd = hd.next()
         }
         events.append(HEvent(hdate: hd, desc: h.desc, flags: flags, emoji: "🇮🇱"))
     }
@@ -495,32 +495,32 @@ public func getAllHolidaysForYear(year: Int) throws(HDateError) -> [HEvent] {
         // Nisan follows the last Adar of the same Hebrew year.
         let prevMonthNum = isNisan ? monthsInYear(year: year) : i - 1
         let prevMonth = HebrewMonth(rawValue: prevMonthNum)!
-        let prevMonthNumDays = try daysInMonth(month: prevMonth, year: year)
+        let prevMonthNumDays = daysInMonth(month: prevMonth, year: year)
         let month = HebrewMonth(rawValue: i)!
-        let monthName = try HDate(yy: year, mm: month, dd: 1).monthName()
+        let monthName = HDate(yy: year, mm: month, dd: 1).monthName()
         let desc = "Rosh Chodesh \(monthName)"
         if prevMonthNumDays == 30 {
-            events.append(HEvent(hdate: try HDate(yy: year, mm: prevMonth, dd: 30),
+            events.append(HEvent(hdate: HDate(yy: year, mm: prevMonth, dd: 30),
                                  desc: desc, flags: .ROSH_CHODESH, emoji: "🌒"))
-            events.append(HEvent(hdate: try HDate(yy: year, mm: month, dd: 1),
+            events.append(HEvent(hdate: HDate(yy: year, mm: month, dd: 1),
                                  desc: desc, flags: .ROSH_CHODESH, emoji: "🌒"))
         } else if month != .TISHREI {
-            events.append(HEvent(hdate: try HDate(yy: year, mm: month, dd: 1),
+            events.append(HEvent(hdate: HDate(yy: year, mm: month, dd: 1),
                                  desc: desc, flags: .ROSH_CHODESH, emoji: "🌒"))
         }
     }
 
-    let sedra = try Sedra(year: year, il: false)
+    let sedra = Sedra(year: year, il: false)
     let beshalachHd = sedra.find(15)!
     events.append(HEvent(hdate: beshalachHd, desc: "Shabbat Shirah", flags: .SPECIAL_SHABBAT,
                          emoji: "🕍"))
 
     // Chag HaBanot falls on the first day of Rosh Chodesh Tevet (same day as Chanukah: 7 Candles)
     events.append(HEvent(hdate: chanukah7, desc: "Chag HaBanot", flags: .MINOR_HOLIDAY))
-    events.append(contentsOf: try yomKippurKatanEvents(year: year))
-    events.append(contentsOf: try behabEvents(year: year))
-    if let birkatHaChama = try birkatHaChamaAbs(year: year) {
-        events.append(HEvent(hdate: try HDate(absdate: birkatHaChama), desc: "Birkat Hachamah",
+    events.append(contentsOf: yomKippurKatanEvents(year: year))
+    events.append(contentsOf: behabEvents(year: year))
+    if let birkatHaChama = birkatHaChamaAbs(year: year) {
+        events.append(HEvent(hdate: HDate(absdate: birkatHaChama), desc: "Birkat Hachamah",
                              flags: .MINOR_HOLIDAY, emoji: "☀️"))
     }
 
@@ -529,7 +529,7 @@ public func getAllHolidaysForYear(year: Int) throws(HDateError) -> [HEvent] {
 }
 
 /// Yom Kippur Katan, the minor day of atonement on the day preceding each Rosh Chodesh.
-private func yomKippurKatanEvents(year: Int) throws(HDateError) -> [HEvent] {
+private func yomKippurKatanEvents(year: Int) -> [HEvent] {
     var events: [HEvent] = []
     let numMonths = monthsInYear(year: year)
     // start at Iyyar because one may not fast during Nisan
@@ -542,12 +542,12 @@ private func yomKippurKatanEvents(year: Int) throws(HDateError) -> [HEvent] {
         if nextMonth == .TISHREI || nextMonth == .CHESHVAN || nextMonth == .TEVET {
             continue
         }
-        var ykk = try HDate(yy: year, mm: month, dd: 29)
+        var ykk = HDate(yy: year, mm: month, dd: 29)
         let dow = ykk.dow()
         if dow == .FRI || dow == .SAT {
-            ykk = try ykk.onOrBefore(dayOfWeek: .THU)
+            ykk = ykk.onOrBefore(dayOfWeek: .THU)
         }
-        let nextMonthName = try HDate(yy: year, mm: nextMonth, dd: 1).monthName()
+        let nextMonthName = HDate(yy: year, mm: nextMonth, dd: 1).monthName()
         events.append(HEvent(hdate: ykk, desc: "Yom Kippur Katan \(nextMonthName)",
                              flags: [.MINOR_FAST, .YOM_KIPPUR_KATAN]))
     }
@@ -555,17 +555,17 @@ private func yomKippurKatanEvents(year: Int) throws(HDateError) -> [HEvent] {
 }
 
 /// Ta'anit BeHaB: the Monday, Thursday, Monday fasts after Pesach and Sukkot.
-private func behabEvents(year: Int) throws(HDateError) -> [HEvent] {
+private func behabEvents(year: Int) -> [HEvent] {
     var events: [HEvent] = []
     for month in [HebrewMonth.CHESHVAN, .IYYAR] {
-        let roshChodesh = try HDate(yy: year, mm: month, dd: 1).abs()
+        let roshChodesh = HDate(yy: year, mm: month, dd: 1).abs()
         var shabbos = dayOnOrBefore(dayOfWeek: .SAT, absdate: roshChodesh + 6)
         if shabbos == roshChodesh {
             shabbos += 7
         }
-        var fastDays = try [2, 5, 9].map { offset throws(HDateError) in try HDate(absdate: shabbos + Int32(offset)) }
+        var fastDays = [2, 5, 9].map { HDate(absdate: shabbos + Int32($0)) }
         if month == .IYYAR && fastDays[2].dd == 14 {
-            fastDays[2] = try HDate(yy: year, mm: .IYYAR, dd: 17)
+            fastDays[2] = HDate(yy: year, mm: .IYYAR, dd: 17)
         }
         for hd in fastDays {
             events.append(HEvent(hdate: hd, desc: "Ta'anit BeHaB", flags: [.MINOR_FAST, .BEHAB]))
@@ -581,9 +581,9 @@ private let birkatHaChamaRemainder: Int32 = 172
 
 /// Birkat Hachamah appears only once every 28 years. Although almost always in
 /// Nisan, it can occur in Adar II (27 Adar II 5461, 29 Adar II 5993).
-private func birkatHaChamaAbs(year: Int) throws(HDateError) -> Int32? {
+private func birkatHaChamaAbs(year: Int) -> Int32? {
     let leap = isLeapYear(year: year)
-    let baseRd = try hebrew2abs(year: year, month: leap ? .ADAR_II : .NISAN, day: leap ? 20 : 1)
+    let baseRd = hebrew2abs(year: year, month: leap ? .ADAR_II : .NISAN, day: leap ? 20 : 1)
     for day in Int32(0)...40 {
         let abs = baseRd + day
         if (abs + birkatHaChamaEpochOffset) % birkatHaChamaCycleDays == birkatHaChamaRemainder {
@@ -595,9 +595,9 @@ private func birkatHaChamaAbs(year: Int) throws(HDateError) -> Int32? {
 
 /// The holidays on `hdate` observed in Israel (`il`) or the Diaspora.
 ///
-/// - Throws: ``HDateError`` if `hdate` is in ``HDate/maxYear``.
-public func getHolidaysOnDate(hdate: HDate, il: Bool) throws(HDateError) -> [HEvent] {
-    return try getHolidaysOnDate(events: getAllHolidaysForYear(year: hdate.yy), hdate: hdate, il: il)
+/// - Precondition: `hdate` is not in ``HDate/maxYear``.
+public func getHolidaysOnDate(hdate: HDate, il: Bool) -> [HEvent] {
+    return getHolidaysOnDate(events: getAllHolidaysForYear(year: hdate.yy), hdate: hdate, il: il)
 }
 
 /// The holidays on `hdate` observed in Israel (`il`) or the Diaspora, from

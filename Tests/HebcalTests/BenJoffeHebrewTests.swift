@@ -81,10 +81,10 @@ struct BenJoffeHebrewTests {
     @Test func yearFunctionsMatchReference() throws {
         for year in BenJoffeHebrewTests.sampleYears {
             let len = Reference.daysInYear(year)
-            let elapsed = try elapsedDays(year: year)
-            let days = try daysInYear(year: year)
-            let longC = try longCheshvan(year: year)
-            let shortK = try shortKislev(year: year)
+            let elapsed = elapsedDays(year: year)
+            let days = daysInYear(year: year)
+            let longC = longCheshvan(year: year)
+            let shortK = shortKislev(year: year)
             if elapsed != Reference.elapsedDays(year)
                 || days != len
                 || isLeapYear(year: year) != Reference.isLeapYear(year)
@@ -134,8 +134,8 @@ struct BenJoffeHebrewTests {
             }
             for month in months {
                 for day in 1...Reference.daysInMonth(month, year) {
-                    let h = try HDate(absdate: absdate)
-                    let rd = try hebrew2abs(year: year, month: month, day: day)
+                    let h = HDate(absdate: absdate)
+                    let rd = hebrew2abs(year: year, month: month, day: day)
                     if h.yy != year || h.mm != month || h.dd != day || rd != absdate {
                         Issue.record("absdate \(absdate): \(h) vs \(day) \(month) \(year)")
                         return
@@ -155,7 +155,7 @@ struct BenJoffeHebrewTests {
                     if year == 1 && month == .TISHREI && day == 0 {
                         continue  // before 1 Tishrei 1: traps (see HDateTests)
                     }
-                    if try hebrew2abs(year: year, month: month, day: day) != Reference.hebrew2abs(year, month, day) {
+                    if hebrew2abs(year: year, month: month, day: day) != Reference.hebrew2abs(year, month, day) {
                         Issue.record("\(day) \(month) \(year)")
                     }
                 }
@@ -171,10 +171,10 @@ struct BenJoffeHebrewTests {
             absdates += Array((start - 400)...(start + 400))
         }
         for absdate in absdates {
-            let h = try HDate(absdate: absdate)
+            let h = HDate(absdate: absdate)
             let (yy, mm, dd) = Reference.abs2hebrew(Int64(absdate))
             #expect(h.yy == yy && h.mm == mm && h.dd == dd, "absdate \(absdate): \(h) != \(dd) \(mm) \(yy)")
-            #expect(try hebrew2abs(year: yy, month: mm, day: dd) == absdate)
+            #expect(hebrew2abs(year: yy, month: mm, day: dd) == absdate)
         }
         #expect(Reference.elapsedDays(HDate.maxYear + 1) + Reference.epoch == HDate.maxAbsDate + 1)
     }

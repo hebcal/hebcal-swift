@@ -14,24 +14,25 @@ import Foundation
 import Hebcal
 
 let now = Date()
-let hdate = try HDate(date: now, calendar: .current)
+let hdate = HDate(date: now, calendar: .current)
 
 print(hdate.render(lang: TranslationLang.en))
 
-let sedra = try Sedra(year: hdate.yy, il: false)
-let parsha = try sedra.lookup(hdate: hdate, lang: TranslationLang.en)
+let sedra = Sedra(year: hdate.yy, il: false)
+let parsha = sedra.lookup(hdate: hdate, lang: TranslationLang.en)
 
 print(parsha)
 ```
 
 `HDate` supports 1 Tishrei 1 through 29 Elul 65535 (`HDate.minAbsDate` ...
-`HDate.maxAbsDate`). Its initializers and navigation methods (`next()`,
-`prev()`, `onOrAfter(dayOfWeek:)` ...) throw `HDateError` for anything out of
-range, including a day that isn't in its month. The lower-level functions that
-take a year or day number (`daysInYear(year:)`, `hebrew2abs(year:month:day:)`,
-`greg2abs(date:)`, `abs2greg(absdate:calendar:)`, `Sedra(year:il:)` ...) treat
-a date before 1 Tishrei 1 as a programmer error and trap with a precondition
-failure; past 29 Elul 65535 they throw.
+`HDate.maxAbsDate`). A date outside that range, or a day that isn't in its
+month, is a programmer error: the initializers, navigation methods (`next()`,
+`prev()`, `onOrAfter(dayOfWeek:)` ...) and lower-level functions
+(`daysInYear(year:)`, `hebrew2abs(year:month:day:)`, `greg2abs(date:)`,
+`abs2greg(absdate:calendar:)`, `Sedra(year:il:)` ...) trap with a precondition
+failure. For untrusted input, use `HDate(validatingYY:mm:dd:)` or
+`HDate(validatingAbsdate:)`, which throw `HDateError` instead. Decoding an
+out-of-range `HDate` throws `DecodingError.dataCorrupted`.
 
 ## Counting the Omer
 
@@ -40,7 +41,7 @@ failure; past 29 Elul 65535 they throw.
 ```swift
 import Hebcal
 
-let hdate = try HDate(yy: 5784, mm: .NISAN, dd: 25)
+let hdate = HDate(yy: 5784, mm: .NISAN, dd: 25)
 if let omer = OmerEvent(hdate: hdate) {  // nil outside the Omer
     print(omer.render(lang: .en))        // 10th day of the Omer
     print(omer.getTodayIs(lang: .en))    // Today is 10 days, which are 1 week and 3 days of the Omer

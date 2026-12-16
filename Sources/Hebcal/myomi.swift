@@ -115,12 +115,11 @@ public final class MishnaYomiIndex: Sendable {
 
     /// The pair of mishnayot studied on `date`.
     ///
-    /// - Throws: ``MishnaYomiError/beforeCycleBegan`` before 20 May 1947, and
-    ///   ``GregorianError`` if the date's day number does not fit in an `Int32`.
-    public func lookup(date: Date) throws -> (Mishna, Mishna) {
-        let abs = try greg2abs(date: date)
+    /// - Throws: ``MishnaYomiError/beforeCycleBegan`` before 20 May 1947.
+    public func lookup(date: Date) throws(MishnaYomiError) -> (Mishna, Mishna) {
+        let abs = greg2abs(date: date)
         guard abs >= mishnaYomiStart else {
-            throw MishnaYomiError.beforeCycleBegan
+            throw .beforeCycleBegan
         }
         let dayNum = Int(abs - mishnaYomiStart) % numDays
         return days[dayNum]

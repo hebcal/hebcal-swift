@@ -208,18 +208,17 @@ public final class Sedra: Sendable {
 
     /// The Torah reading schedule of the Hebrew `year`, for Israel (`il`) or the Diaspora.
     ///
-    /// - Precondition: `year` is at least 1.
-    /// - Throws: ``HDateError/afterLastHebrewDate`` if `year` is after ``HDate/maxYear``.
-    public init(year: Int, il: Bool) throws(HDateError) {
+    /// - Precondition: `year` is in `1...HDate.maxYear`.
+    public init(year: Int, il: Bool) {
         self.year = year
         self.il = il
-        let yearLength = try daysInYear(year: year)
+        let yearLength = daysInYear(year: year)
         let longC = yearLength % 10 == 5   // longCheshvan(year:)
         let shortK = yearLength % 10 == 3  // shortKislev(year:)
         let yearType: YearType = (longC && !shortK) ? .complete
             : (!longC && shortK) ? .incomplete
             : .regular
-        let rh = try hebrew2abs(year: year, month: .TISHREI, day: 1)
+        let rh = hebrew2abs(year: year, month: .TISHREI, day: 1)
         let rhDay = DayOfWeek(rawValue: dayOfWeekIndex(rh))!
         firstSaturday = dayOnOrBefore(dayOfWeek: .SAT, absdate: rh + 6)
         theSedraArray = getSedraArray(leap: isLeapYear(year: year), rhDay: rhDay, yearType: yearType, il: il)
@@ -230,23 +229,21 @@ public final class Sedra: Sendable {
     ///
     /// `absdate` may be in another year; that year's schedule is then used.
     ///
-    /// - Precondition: `absdate` is not before ``HDate/minAbsDate``.
-    /// - Throws: ``HDateError/afterLastHebrewDate`` if `absdate` or the following
-    ///   Saturday is after ``HDate/maxAbsDate``.
-    public func lookup(absdate: Int32, lang: TranslationLang) throws(HDateError) -> String? {
+    /// - Precondition: `absdate` and the following Saturday are in
+    ///   ``HDate/minAbsDate``...``HDate/maxAbsDate``.
+    public func lookup(absdate: Int32, lang: TranslationLang) -> String? {
         precondition(absdate >= HDate.minAbsDate, "Sedra.lookup: absdate \(absdate) is before 1 Tishrei 1")
-        guard absdate <= HDate.maxAbsDate else {
-            throw .afterLastHebrewDate
-        }
+        precondition(absdate <= HDate.maxAbsDate,
+                     "Sedra.lookup: absdate \(absdate) is after 29 Elul \(HDate.maxYear)")
         let saturday = dayOnOrBefore(dayOfWeek: .SAT, absdate: absdate + 6)
         let weekNum = Int((saturday - firstSaturday) / 7)
         guard (0..<theSedraArray.count).contains(weekNum) else {
             // Another year's reading: go straight to the year of that Saturday.
-            let otherYear = try HDate(absdate: saturday).yy
+            let otherYear = HDate(absdate: saturday).yy
             guard otherYear != year else {
                 return nil  // unreachable: every Saturday of `year` is in theSedraArray
             }
-            return try Sedra(year: otherYear, il: il).lookup(absdate: absdate, lang: lang)
+            return Sedra(year: otherYear, il: il).lookup(absdate: absdate, lang: lang)
         }
         let index = theSedraArray[weekNum]
         switch index {
@@ -265,9 +262,9 @@ public final class Sedra: Sendable {
 
     /// The parsha read on the Saturday on or after `hdate`. See `lookup(absdate:lang:)`.
     ///
-    /// - Throws: ``HDateError`` if `hdate` is past the readings of ``HDate/maxYear``.
-    public func lookup(hdate: HDate, lang: TranslationLang) throws(HDateError) -> String? {
-        return try lookup(absdate: hdate.abs(), lang: lang)
+    /// - Precondition: `hdate` is not past the readings of ``HDate/maxYear``.
+    public func lookup(hdate: HDate, lang: TranslationLang) -> String? {
+        return lookup(absdate: hdate.abs(), lang: lang)
     }
 
     /// The Saturday on which parsha number `parsha` (0 = Bereshit) is read this year,
@@ -280,7 +277,6 @@ public final class Sedra: Sendable {
         guard let idx = theSedraArray.firstIndex(of: parsha) else {
             return nil
         }
-        // Every Saturday in theSedraArray is in `year`, which init validated.
-        return try? HDate(absdate: firstSaturday + Int32(idx * 7))
+        return HDate(absdate: firstSaturday + Int32(idx * 7))
     }
 }

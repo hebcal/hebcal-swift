@@ -19,9 +19,6 @@ func heapSize(_ object: AnyObject) -> Int {
     #endif
 }
 
-// Inputs are all valid, so `try!` never traps here; it keeps the timed loops
-// free of error-handling code paths that a caller with valid data would elide.
-//
 // Each benchmark runs `body` over the whole workload several times and reports
 // the best (minimum) time per operation, which is the least noisy statistic for
 // short CPU-bound loops.
@@ -46,13 +43,13 @@ func measure(_ name: String, ops: Int, rounds: Int = 7, _ body: () -> Int) {
 }
 
 // 1 Tishrei 5000 .. 1 Tishrei 6000 (~365,000 days, 1240 CE .. 2239 CE)
-let startAbs = try! HDate(yy: 5000, mm: .TISHREI, dd: 1).abs()
-let endAbs = try! HDate(yy: 6000, mm: .TISHREI, dd: 1).abs()
+let startAbs = HDate(yy: 5000, mm: .TISHREI, dd: 1).abs()
+let endAbs = HDate(yy: 6000, mm: .TISHREI, dd: 1).abs()
 let dayCount = Int(endAbs - startAbs)
 
 // The same days as (year, month, day) triples.
 let triples: [(Int, HebrewMonth, Int)] = (startAbs..<endAbs).map {
-    let h = try! HDate(absdate: $0)
+    let h = HDate(absdate: $0)
     return (h.yy, h.mm, h.dd)
 }
 
@@ -60,12 +57,12 @@ let years = (1...10_000).shuffled()
 
 print("Hebcal HDate benchmarks (\(dayCount) days, \(years.count) years)")
 print("HDate heap allocation".padding(toLength: 44, withPad: " ", startingAt: 0)
-      + String(format: "%10d bytes", heapSize(try! HDate(yy: 5785, mm: .TISHREI, dd: 1))))
+      + String(format: "%10d bytes", heapSize(HDate(yy: 5785, mm: .TISHREI, dd: 1))))
 
 measure("HDate(absdate:)", ops: dayCount) {
     var sum = 0
     for abs in startAbs..<endAbs {
-        let h = try! HDate(absdate: abs)
+        let h = HDate(absdate: abs)
         sum &+= h.dd &+ h.mm.rawValue &+ h.yy
     }
     return sum
@@ -74,7 +71,7 @@ measure("HDate(absdate:)", ops: dayCount) {
 measure("HDate(yy:mm:dd:)", ops: triples.count) {
     var sum = 0
     for (y, m, d) in triples {
-        sum &+= Int(try! HDate(yy: y, mm: m, dd: d).abs())
+        sum &+= Int(HDate(yy: y, mm: m, dd: d).abs())
     }
     return sum
 }
@@ -82,15 +79,15 @@ measure("HDate(yy:mm:dd:)", ops: triples.count) {
 measure("hebrew2abs(year:month:day:)", ops: triples.count) {
     var sum = 0
     for (y, m, d) in triples {
-        sum &+= Int(try! hebrew2abs(year: y, month: m, day: d))
+        sum &+= Int(hebrew2abs(year: y, month: m, day: d))
     }
     return sum
 }
 
 measure("HDate.next() (walk 1000 years)", ops: dayCount) {
-    var h = try! HDate(absdate: startAbs)
+    var h = HDate(absdate: startAbs)
     for _ in 0..<dayCount {
-        h = try! h.next()
+        h = h.next()
     }
     return h.dd
 }
@@ -98,7 +95,7 @@ measure("HDate.next() (walk 1000 years)", ops: dayCount) {
 measure("daysInYear(year:)", ops: years.count, rounds: 50) {
     var sum = 0
     for y in years {
-        sum &+= try! daysInYear(year: y)
+        sum &+= daysInYear(year: y)
     }
     return sum
 }
@@ -107,7 +104,7 @@ measure("daysInMonth(month:year:) x13", ops: years.count * 13, rounds: 20) {
     var sum = 0
     for y in years {
         for m in HebrewMonth.allCases {
-            sum &+= try! daysInMonth(month: m, year: y)
+            sum &+= daysInMonth(month: m, year: y)
         }
     }
     return sum
@@ -126,7 +123,7 @@ let holidayYears = 5700..<5900
 measure("getAllHolidaysForYear(year:)", ops: holidayYears.count, rounds: 5) {
     var sum = 0
     for y in holidayYears {
-        sum &+= try! getAllHolidaysForYear(year: y).count
+        sum &+= getAllHolidaysForYear(year: y).count
     }
     return sum
 }
@@ -134,7 +131,7 @@ measure("getAllHolidaysForYear(year:)", ops: holidayYears.count, rounds: 5) {
 measure("Sedra(year:il:)", ops: holidayYears.count, rounds: 5) {
     var sum = 0
     for y in holidayYears {
-        blackHole(try! Sedra(year: y, il: false))
+        blackHole(Sedra(year: y, il: false))
         sum &+= 1
     }
     return sum

@@ -48,13 +48,17 @@ struct LearningScheduleTests {
         }
     }
 
-    @Test func farFutureDatesThrow() {
-        // Past Int32 day numbers.
-        let date = Date(timeIntervalSince1970: 7_000_000 * 365.2425 * 86400)
-        #expect(throws: GregorianError.absDateOutOfRange) { try Hebcal.dafYomi(date: date) }
-        #expect(throws: GregorianError.absDateOutOfRange) { try MishnaYomiIndex().lookup(date: date) }
-        // Within Int32 but past Foundation's calendar, which returns wrong components.
-        let date2 = Date(timeIntervalSince1970: 3_000_000 * 365.2425 * 86400)
-        #expect(throws: GregorianError.unrepresentableDate) { try Hebcal.dafYomi(date: date2) }
+    @Test func farFutureDateTraps() async {
+        await #expect(processExitsWith: .failure) {
+            // Past Int32 day numbers.
+            _ = try? Hebcal.dafYomi(date: Date(timeIntervalSince1970: 7_000_000 * 365.2425 * 86400))
+        }
+    }
+
+    @Test func dateFoundationCannotRepresentTraps() async {
+        await #expect(processExitsWith: .failure) {
+            // Within Int32, but past Foundation's calendar, which returns wrong components.
+            _ = try? Hebcal.dafYomi(date: Date(timeIntervalSince1970: 3_000_000 * 365.2425 * 86400))
+        }
     }
 }

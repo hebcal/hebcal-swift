@@ -66,10 +66,9 @@ public enum DafYomiError: Error {
 }
 
 /// The Babylonian Talmud page studied on `date` in the Daf Yomi cycle.
-/// Throws `DafYomiError.beforeCycleBegan` before 11 September 1923, and
-/// ``GregorianError`` if the date's day number does not fit in an `Int32`.
+/// Throws `DafYomiError.beforeCycleBegan` before 11 September 1923.
 public func dafYomi(date: Date) throws -> Daf {
-    let cday = try greg2abs(date: date)
+    let cday = greg2abs(date: date)
     if cday < osday {
         throw DafYomiError.beforeCycleBegan
     }

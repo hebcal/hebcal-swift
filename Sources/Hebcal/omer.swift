@@ -261,11 +261,7 @@ public struct OmerEvent: Hashable, Sendable {
 
     /// The Omer event for `hdate`, or nil if it is not between 16 Nisan and 5 Sivan.
     public init?(hdate: HDate) {
-        // hdate.yy is always valid, so hebrew2abs does not throw here.
-        guard let pesach = try? hebrew2abs(year: hdate.yy, month: .NISAN, day: 15) else {
-            return nil
-        }
-        let omerDay = Int(hdate.abs() - pesach)
+        let omerDay = Int(hdate.abs() - hebrew2abs(year: hdate.yy, month: .NISAN, day: 15))
         guard (1...49).contains(omerDay) else {
             return nil
         }
