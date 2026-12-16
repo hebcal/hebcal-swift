@@ -207,8 +207,78 @@ struct HDateTests {
         #expect(try sedra.lookup(hdate: later, lang: .en)
                 == Sedra(year: 60_000, il: false).lookup(hdate: later, lang: .en))
         #expect(throws: HDateError.afterLastHebrewDate) { try sedra.lookup(absdate: .max, lang: .en) }
-        #expect(throws: HDateError.beforeFirstHebrewDate) { try sedra.lookup(absdate: .min, lang: .en) }
         #expect(throws: HDateError.afterLastHebrewDate) { try sedra.lookup(absdate: HDate.maxAbsDate, lang: .en) }
+    }
+
+    // Inputs before 1 Tishrei 1 are programmer errors and trap.
+
+    @Test func daysInYearBeforeFirstYearTraps() async {
+        await #expect(processExitsWith: .failure) { _ = try? daysInYear(year: 0) }
+    }
+
+    @Test func daysInMonthBeforeFirstYearTraps() async {
+        await #expect(processExitsWith: .failure) { _ = try? daysInMonth(month: .KISLEV, year: -5) }
+    }
+
+    @Test func longCheshvanBeforeFirstYearTraps() async {
+        await #expect(processExitsWith: .failure) { _ = try? longCheshvan(year: .min) }
+    }
+
+    @Test func hebrew2absBeforeFirstYearTraps() async {
+        await #expect(processExitsWith: .failure) { _ = try? hebrew2abs(year: 0, month: .ELUL, day: 29) }
+    }
+
+    @Test func hebrew2absDayBeforeFirstDateTraps() async {
+        await #expect(processExitsWith: .failure) { _ = try? hebrew2abs(year: 1, month: .TISHREI, day: 0) }
+    }
+
+    @Test func hebrew2absHugeNegativeDayTraps() async {
+        await #expect(processExitsWith: .failure) { _ = try? hebrew2abs(year: 5785, month: .TISHREI, day: .min) }
+    }
+
+    @Test func abs2gregBeforeFirstDateTraps() async {
+        await #expect(processExitsWith: .failure) {
+            _ = try? abs2greg(absdate: HDate.minAbsDate - 1, calendar: Calendar(identifier: .gregorian))
+        }
+    }
+
+    @Test func greg2absBeforeFirstDateTraps() async {
+        await #expect(processExitsWith: .failure) {
+            // 1 January 4000 BCE, before 1 Tishrei 1 (7 October 3761 BCE).
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: "UTC")!
+            let date = DateComponents(calendar: calendar, era: 0, year: 4000, month: 1, day: 1).date!
+            _ = try? greg2abs(date: date, calendar: calendar)
+        }
+    }
+
+    @Test func greg2absFarBeforeFirstDateTraps() async {
+        await #expect(processExitsWith: .failure) {
+            // About 1 million years BCE, where Foundation's components are unusable.
+            _ = try? greg2abs(date: Date(timeIntervalSince1970: -1_000_000 * 365.2425 * 86400))
+        }
+    }
+
+    @Test func sedraBeforeFirstYearTraps() async {
+        await #expect(processExitsWith: .failure) { _ = try? Sedra(year: 0, il: false) }
+    }
+
+    @Test func sedraLookupBeforeFirstDateTraps() async {
+        await #expect(processExitsWith: .failure) {
+            _ = try? Sedra(year: 5785, il: false).lookup(absdate: .min, lang: .en)
+        }
+    }
+
+    @Test func hdateBeforeFirstDateStillThrows() throws {
+        // The HDate initializers validate first, so they throw rather than trap.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let date = DateComponents(calendar: calendar, era: 0, year: 4000, month: 1, day: 1).date!
+        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(date: date, calendar: calendar) }
+        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(yy: 0, mm: .TISHREI, dd: 1) }
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(HDate.self, from: Data(#"{"yy":-5,"mm":7,"dd":1}"#.utf8))
+        }
     }
 
     @Test func calendarFunctionsThrowOutsideSupportedYears() {
@@ -217,9 +287,6 @@ struct HDateTests {
             try hebrew2abs(year: HDate.maxYear + 1, month: .TISHREI, day: 1)
         }
         #expect(throws: HDateError.afterLastHebrewDate) { try daysInMonth(month: .KISLEV, year: .max) }
-        #expect(throws: HDateError.beforeFirstHebrewDate) { try daysInYear(year: 0) }
-        #expect(throws: HDateError.beforeFirstHebrewDate) { try longCheshvan(year: -5) }
-        #expect(throws: HDateError.beforeFirstHebrewDate) { try shortKislev(year: .min) }
         #expect(throws: HDateError.afterLastHebrewDate) { try getAllHolidaysForYear(year: HDate.maxYear) }
         #expect(throws: HDateError.afterLastHebrewDate) { try Sedra(year: HDate.maxYear + 1, il: false) }
     }

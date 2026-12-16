@@ -152,6 +152,9 @@ struct BenJoffeHebrewTests {
         for year in 1...12_000 {
             for month in HebrewMonth.allCases {
                 for day in [0, 29, 30, 31] {
+                    if year == 1 && month == .TISHREI && day == 0 {
+                        continue  // before 1 Tishrei 1: traps (see HDateTests)
+                    }
                     if try hebrew2abs(year: year, month: month, day: day) != Reference.hebrew2abs(year, month, day) {
                         Issue.record("\(day) \(month) \(year)")
                     }

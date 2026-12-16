@@ -25,12 +25,13 @@ print(parsha)
 ```
 
 `HDate` supports 1 Tishrei 1 through 29 Elul 65535 (`HDate.minAbsDate` ...
-`HDate.maxAbsDate`). Its initializers, its navigation methods (`next()`,
-`prev()`, `onOrAfter(dayOfWeek:)` ...) and the calendar functions that take a
-year (`daysInYear(year:)`, `hebrew2abs(year:month:day:)`,
-`getHolidaysForYear(year:il:)`, `Sedra(year:il:)` ...) throw `HDateError` for
-anything out of range, including a day that isn't in its month, rather than
-crashing.
+`HDate.maxAbsDate`). Its initializers and navigation methods (`next()`,
+`prev()`, `onOrAfter(dayOfWeek:)` ...) throw `HDateError` for anything out of
+range, including a day that isn't in its month. The lower-level functions that
+take a year or day number (`daysInYear(year:)`, `hebrew2abs(year:month:day:)`,
+`greg2abs(date:)`, `abs2greg(absdate:calendar:)`, `Sedra(year:il:)` ...) treat
+a date before 1 Tishrei 1 as a programmer error and trap with a precondition
+failure; past 29 Elul 65535 they throw.
 
 ## Counting the Omer
 

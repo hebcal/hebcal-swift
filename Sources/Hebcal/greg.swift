@@ -33,7 +33,7 @@ func dayOfYear(year: Int, month: Int, day: Int) -> Int {
 
 public enum GregorianError: Error, Equatable, Sendable {
     /// The absolute (R.D.) day number does not fit in an `Int32` (dates more
-    /// than about 5.8 million years from 1 CE).
+    /// than about 5.8 million years after 1 CE).
     case absDateOutOfRange
     /// `Calendar` cannot represent the date. Foundation's range is narrower
     /// than `Int32` day numbers: on Linux it ends somewhere between the years
@@ -43,6 +43,7 @@ public enum GregorianError: Error, Equatable, Sendable {
 
 /// The absolute (R.D.) day number of the day `date` falls on in the current calendar.
 ///
+/// - Precondition: `date` is not before 1 Tishrei 1 (``HDate/minAbsDate``).
 /// - Throws: ``GregorianError/absDateOutOfRange`` if it does not fit in an `Int32`,
 ///   and ``GregorianError/unrepresentableDate`` if the calendar cannot represent it.
 public func greg2abs(date: Date) throws(GregorianError) -> Int32 {
@@ -53,10 +54,22 @@ public func greg2abs(date: Date) throws(GregorianError) -> Int32 {
 /// number of days elapsed since the (imaginary) Gregorian date Sunday,
 /// December 31, 1 BC.
 ///
+/// - Precondition: `date` is not before 1 Tishrei 1 (``HDate/minAbsDate``).
 /// - Throws: ``GregorianError/absDateOutOfRange`` if it does not fit in an `Int32`,
 ///   and ``GregorianError/unrepresentableDate`` if `calendar` cannot represent it.
 public func greg2abs(date: Date, calendar: Calendar) throws(GregorianError) -> Int32 {
-    guard let rd = Int32(exactly: try greg2absWide(date: date, calendar: calendar)) else {
+    let absdate: Int64
+    do {
+        absdate = try greg2absWide(date: date, calendar: calendar)
+    } catch {
+        // Far before the epoch, Foundation's answer is unusable; that is still
+        // a date before 1 Tishrei 1.
+        precondition(dayEstimate(date) >= Double(HDate.minAbsDate),
+                     "greg2abs: \(date) is before 1 Tishrei 1")
+        throw error
+    }
+    precondition(absdate >= Int64(HDate.minAbsDate), "greg2abs: \(date) is before 1 Tishrei 1")
+    guard let rd = Int32(exactly: absdate) else {
         throw .absDateOutOfRange
     }
     return rd
@@ -70,13 +83,18 @@ private let unixEpochAbs: Double = 719_163
 /// using Julian dates before 1582 (about 50 days apart by 4713 BCE).
 private let maxCalendarDrift: Int64 = 1000
 
+/// The R.D. day number of `date` in UTC, from the time interval alone.
+private func dayEstimate(_ date: Date) -> Double {
+    return (date.timeIntervalSince1970 / 86400).rounded(.down) + unixEpochAbs
+}
+
 /// `greg2abs(date:calendar:)` without the `Int32` range check, for callers that
 /// need to know which side of the range an out-of-range date is on.
 func greg2absWide(date: Date, calendar: Calendar) throws(GregorianError) -> Int64 {
     // Outside its range, Foundation returns wrong components rather than
     // failing (e.g. year 506,713 for a date 7 million years out), so check the
     // calendar's answer against the day count of the time interval itself.
-    let estimate = (date.timeIntervalSince1970 / 86400).rounded(.down) + unixEpochAbs
+    let estimate = dayEstimate(date)
     guard estimate > Double(Int32.min) - 1000, estimate < Double(Int32.max) + 1000 else {
         throw .absDateOutOfRange
     }
@@ -125,9 +143,11 @@ func daysInMonth(month: Int, year: Int) -> Int {
 /// Software--Practice and Experience, Volume 23, Number 4 (April, 1993),
 /// pages 383-404 for an explanation.
 ///
+/// - Precondition: `absdate` is not before 1 Tishrei 1 (``HDate/minAbsDate``).
 /// - Throws: ``GregorianError/unrepresentableDate`` if `calendar` cannot
 ///   represent the date.
 public func abs2greg(absdate: Int32, calendar: Calendar) throws(GregorianError) -> Date {
+    precondition(absdate >= HDate.minAbsDate, "abs2greg: absdate \(absdate) is before 1 Tishrei 1")
     let d0 = Int64(absdate) - 1
     let n400 = floorDiv(d0, 146097)
     let d1 = d0 - n400 * 146097

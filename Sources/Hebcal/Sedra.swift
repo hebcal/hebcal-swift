@@ -208,7 +208,8 @@ public final class Sedra: Sendable {
 
     /// The Torah reading schedule of the Hebrew `year`, for Israel (`il`) or the Diaspora.
     ///
-    /// - Throws: ``HDateError`` unless `year` is in `1...HDate.maxYear`.
+    /// - Precondition: `year` is at least 1.
+    /// - Throws: ``HDateError/afterLastHebrewDate`` if `year` is after ``HDate/maxYear``.
     public init(year: Int, il: Bool) throws(HDateError) {
         self.year = year
         self.il = il
@@ -229,12 +230,11 @@ public final class Sedra: Sendable {
     ///
     /// `absdate` may be in another year; that year's schedule is then used.
     ///
-    /// - Throws: ``HDateError`` if `absdate` or the following Saturday is outside
-    ///   ``HDate/minAbsDate``...``HDate/maxAbsDate``.
+    /// - Precondition: `absdate` is not before ``HDate/minAbsDate``.
+    /// - Throws: ``HDateError/afterLastHebrewDate`` if `absdate` or the following
+    ///   Saturday is after ``HDate/maxAbsDate``.
     public func lookup(absdate: Int32, lang: TranslationLang) throws(HDateError) -> String? {
-        guard absdate >= HDate.minAbsDate else {
-            throw .beforeFirstHebrewDate
-        }
+        precondition(absdate >= HDate.minAbsDate, "Sedra.lookup: absdate \(absdate) is before 1 Tishrei 1")
         guard absdate <= HDate.maxAbsDate else {
             throw .afterLastHebrewDate
         }
