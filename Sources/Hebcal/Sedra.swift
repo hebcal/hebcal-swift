@@ -203,7 +203,7 @@ private func getSedraArray(leap: Bool, rhDay: DayOfWeek, yearType: YearType, il:
 public final class Sedra: Sendable {
     let year: Int
     let il: Bool
-    let firstSaturday: Int64
+    let firstSaturday: Int32
     let theSedraArray: [Int]
 
     /// The Torah reading schedule of the Hebrew `year`, for Israel (`il`) or the Diaspora.
@@ -227,12 +227,26 @@ public final class Sedra: Sendable {
     /// The parsha read on the Saturday on or after `absdate`, translated to `lang`,
     /// e.g. "Vayakhel-Pekudei". Returns `nil` when a holiday's reading replaces it.
     ///
-    /// - Throws: ``HDateError`` if `absdate` is in a later year past ``HDate/maxYear``.
-    public func lookup(absdate: Int64, lang: TranslationLang) throws(HDateError) -> String? {
+    /// `absdate` may be in another year; that year's schedule is then used.
+    ///
+    /// - Throws: ``HDateError`` if `absdate` or the following Saturday is outside
+    ///   ``HDate/minAbsDate``...``HDate/maxAbsDate``.
+    public func lookup(absdate: Int32, lang: TranslationLang) throws(HDateError) -> String? {
+        guard absdate >= HDate.minAbsDate else {
+            throw .beforeFirstHebrewDate
+        }
+        guard absdate <= HDate.maxAbsDate else {
+            throw .afterLastHebrewDate
+        }
         let saturday = dayOnOrBefore(dayOfWeek: .SAT, absdate: absdate + 6)
         let weekNum = Int((saturday - firstSaturday) / 7)
-        if weekNum >= theSedraArray.count {
-            return try Sedra(year: year + 1, il: il).lookup(absdate: absdate, lang: lang)
+        guard (0..<theSedraArray.count).contains(weekNum) else {
+            // Another year's reading: go straight to the year of that Saturday.
+            let otherYear = try HDate(absdate: saturday).yy
+            guard otherYear != year else {
+                return nil  // unreachable: every Saturday of `year` is in theSedraArray
+            }
+            return try Sedra(year: otherYear, il: il).lookup(absdate: absdate, lang: lang)
         }
         let index = theSedraArray[weekNum]
         switch index {
@@ -267,6 +281,6 @@ public final class Sedra: Sendable {
             return nil
         }
         // Every Saturday in theSedraArray is in `year`, which init validated.
-        return try? HDate(absdate: firstSaturday + Int64(idx * 7))
+        return try? HDate(absdate: firstSaturday + Int32(idx * 7))
     }
 }

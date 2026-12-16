@@ -162,14 +162,14 @@ struct BenJoffeHebrewTests {
 
     /// Dates near the end of the supported range and a few far-future years.
     @Test func farFutureDatesMatchReference() throws {
-        var absdates: [Int64] = Array((HDate.maxAbsDate - 800)...HDate.maxAbsDate)
+        var absdates: [Int32] = Array((HDate.maxAbsDate - 800)...HDate.maxAbsDate)
         for year in [20_000, 40_000, 60_000, HDate.maxYear - 1] {
-            let start = Reference.hebrew2abs(year, .TISHREI, 1)
+            let start = Int32(Reference.hebrew2abs(year, .TISHREI, 1))
             absdates += Array((start - 400)...(start + 400))
         }
         for absdate in absdates {
             let h = try HDate(absdate: absdate)
-            let (yy, mm, dd) = Reference.abs2hebrew(absdate)
+            let (yy, mm, dd) = Reference.abs2hebrew(Int64(absdate))
             #expect(h.yy == yy && h.mm == mm && h.dd == dd, "absdate \(absdate): \(h) != \(dd) \(mm) \(yy)")
             #expect(try hebrew2abs(year: yy, month: mm, day: dd) == absdate)
         }

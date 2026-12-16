@@ -6,8 +6,8 @@ struct CalendarMathTests {
     @Test(arguments: [
         (5780, 2110760), (5708, 2084447), (3762, 1373677), (3671, 1340455),
         (1234, 450344), (123, 44563), (2, 356), (1, 1),
-    ] as [(Int, Int64)])
-    func elapsedDays(year: Int, expected: Int64) throws {
+    ] as [(Int, Int32)])
+    func elapsedDays(year: Int, expected: Int32) throws {
         #expect(try Hebcal.elapsedDays(year: year) == expected)
     }
 
@@ -44,7 +44,7 @@ struct CalendarMathTests {
 
 struct HDateTests {
     /// Hebrew dates and their absolute (R.D.) day numbers.
-    static let absDates: [(Int, HebrewMonth, Int, Int64)] = [
+    static let absDates: [(Int, HebrewMonth, Int, Int32)] = [
         (5769, .CHESHVAN, 15, 733359),
         (5708, .IYYAR, 6, 711262),
         (3762, .TISHREI, 1, 249),
@@ -57,13 +57,13 @@ struct HDateTests {
     ]
 
     @Test(arguments: absDates)
-    func hebrewToAbs(year: Int, month: HebrewMonth, day: Int, abs: Int64) throws {
+    func hebrewToAbs(year: Int, month: HebrewMonth, day: Int, abs: Int32) throws {
         #expect(try hebrew2abs(year: year, month: month, day: day) == abs)
         #expect(try HDate(yy: year, mm: month, dd: day).abs() == abs)
     }
 
     @Test(arguments: absDates)
-    func absToHebrew(year: Int, month: HebrewMonth, day: Int, abs: Int64) throws {
+    func absToHebrew(year: Int, month: HebrewMonth, day: Int, abs: Int32) throws {
         #expect(try HDate(absdate: abs) == HDate(yy: year, mm: month, dd: day))
     }
 
@@ -92,7 +92,7 @@ struct HDateTests {
 
         // Older versions of the library read `absdate` if present, so keep writing it
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect(json["absdate"] as? Int64 == hd.abs())
+        #expect((json["absdate"] as? Int64).flatMap { Int32(exactly: $0) } == hd.abs())
     }
 
     @Test(arguments: [
@@ -139,6 +139,42 @@ struct HDateTests {
         #expect(throws: HDateError.afterLastHebrewDate) { try last.after(dayOfWeek: last.dow()) }
         #expect(try last.prev().next() == last)
         #expect(try first.next().prev() == first)
+    }
+
+    @Test func int32Extremes() throws {
+        // No overflow traps at the ends of the Int32 range.
+        #expect(dayOnOrBefore(dayOfWeek: .SAT, absdate: .max) <= .max)
+        _ = dayOnOrBefore(dayOfWeek: .SAT, absdate: .min)
+        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(absdate: .max) }
+        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(absdate: .min) }
+        #expect(throws: HDateError.dayOutOfRange) { try hebrew2abs(year: 5785, month: .TISHREI, day: .max) }
+        #expect(throws: HDateError.dayOutOfRange) { try hebrew2abs(year: 5785, month: .TISHREI, day: Int(Int32.max)) }
+        #expect(try hebrew2abs(year: 5785, month: .TISHREI, day: 0) == 739161)
+    }
+
+    @Test func gregorianDatesOutsideRangeThrow() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let farFuture = DateComponents(calendar: calendar, year: 100_000, month: 1, day: 1).date!
+        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(date: farFuture, calendar: calendar) }
+        // Beyond Int32 entirely (greg2abs is Int64).
+        let veryFarFuture = Date(timeIntervalSince1970: 7_000_000 * 365.2425 * 86400)
+        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(date: veryFarFuture, calendar: calendar) }
+    }
+
+    @Test func sedraLookupInOtherYears() throws {
+        let sedra = try Sedra(year: 5785, il: false)
+        // Earlier and much later years, which used to crash (negative index)
+        // or recurse one year at a time.
+        let bereshit5700 = try HDate(yy: 5700, mm: .TISHREI, dd: 25)
+        #expect(try sedra.lookup(hdate: bereshit5700, lang: .en)
+                == Sedra(year: 5700, il: false).lookup(hdate: bereshit5700, lang: .en))
+        let later = try HDate(yy: 60_000, mm: .SHVAT, dd: 1)
+        #expect(try sedra.lookup(hdate: later, lang: .en)
+                == Sedra(year: 60_000, il: false).lookup(hdate: later, lang: .en))
+        #expect(throws: HDateError.afterLastHebrewDate) { try sedra.lookup(absdate: .max, lang: .en) }
+        #expect(throws: HDateError.beforeFirstHebrewDate) { try sedra.lookup(absdate: .min, lang: .en) }
+        #expect(throws: HDateError.afterLastHebrewDate) { try sedra.lookup(absdate: HDate.maxAbsDate, lang: .en) }
     }
 
     @Test func calendarFunctionsThrowOutsideSupportedYears() {
@@ -194,8 +230,8 @@ struct HDateTests {
         }
     }
 
-    @Test(arguments: [HDate.minAbsDate, -1_000_000, -8, -5, -1, 0, 1, 6, 739162])
-    func dayOfWeekArithmetic(absdate: Int64) throws {
+    @Test(arguments: [HDate.minAbsDate, -1_000_000, -8, -5, -1, 0, 1, 6, 739162, HDate.maxAbsDate])
+    func dayOfWeekArithmetic(absdate: Int32) throws {
         // Absolute day 1 (1 January 1 CE) was a Monday, so day 0 was a Sunday.
         let expected = DayOfWeek(rawValue: Int(((absdate % 7) + 7) % 7))!
         #expect(try HDate(absdate: absdate).dow() == expected)

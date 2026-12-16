@@ -563,7 +563,7 @@ private func behabEvents(year: Int) throws(HDateError) -> [HEvent] {
         if shabbos == roshChodesh {
             shabbos += 7
         }
-        var fastDays = try [2, 5, 9].map { offset throws(HDateError) in try HDate(absdate: shabbos + Int64(offset)) }
+        var fastDays = try [2, 5, 9].map { offset throws(HDateError) in try HDate(absdate: shabbos + Int32(offset)) }
         if month == .IYYAR && fastDays[2].dd == 14 {
             fastDays[2] = try HDate(yy: year, mm: .IYYAR, dd: 17)
         }
@@ -575,16 +575,16 @@ private func behabEvents(year: Int) throws(HDateError) -> [HEvent] {
 }
 
 /// 28 years of 365.25 days
-private let birkatHaChamaCycleDays: Int64 = 10227
-private let birkatHaChamaEpochOffset: Int64 = 1373429
-private let birkatHaChamaRemainder: Int64 = 172
+private let birkatHaChamaCycleDays: Int32 = 10227
+private let birkatHaChamaEpochOffset: Int32 = 1373429
+private let birkatHaChamaRemainder: Int32 = 172
 
 /// Birkat Hachamah appears only once every 28 years. Although almost always in
 /// Nisan, it can occur in Adar II (27 Adar II 5461, 29 Adar II 5993).
-private func birkatHaChamaAbs(year: Int) throws(HDateError) -> Int64? {
+private func birkatHaChamaAbs(year: Int) throws(HDateError) -> Int32? {
     let leap = isLeapYear(year: year)
     let baseRd = try hebrew2abs(year: year, month: leap ? .ADAR_II : .NISAN, day: leap ? 20 : 1)
-    for day in Int64(0)...40 {
+    for day in Int32(0)...40 {
         let abs = baseRd + day
         if (abs + birkatHaChamaEpochOffset) % birkatHaChamaCycleDays == birkatHaChamaRemainder {
             return abs

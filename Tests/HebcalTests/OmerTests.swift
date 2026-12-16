@@ -8,7 +8,7 @@ struct OmerTests {
     /// The Omer event for `omerDay` in 5785, starting 16 Nisan.
     static func event(_ omerDay: Int) throws -> OmerEvent {
         let first = try HDate(yy: 5785, mm: .NISAN, dd: 16)
-        return OmerEvent(hdate: try HDate(absdate: first.abs() + Int64(omerDay - 1)), omerDay: omerDay)
+        return OmerEvent(hdate: try HDate(absdate: first.abs() + Int32(omerDay - 1)), omerDay: omerDay)
     }
 
     @Test(arguments: days)
