@@ -113,6 +113,18 @@ struct HDateTests {
         #expect(first.dow() == .MON)  // Molad BaHaRaD
     }
 
+    @Test func valueSemantics() {
+        #expect(MemoryLayout<HDate>.size == 8)
+        let a = HDate(yy: 5785, mm: .TISHREI, dd: 1)
+        let b = HDate(absdate: 739162)
+        #expect(a == b)
+        #expect(a.id == b.id)
+        #expect(a.id == a.abs())
+        #expect(Set([a, b, a.next()]).count == 2)
+        #expect(a.hashValue == b.hashValue)
+        #expect(a != a.next() && a.id != a.next().id)
+    }
+
     @Test func lastHebrewDate() {
         #expect(HDate.maxYear == 65535)
         #expect(HDate.maxAbsDate == 22_563_009)

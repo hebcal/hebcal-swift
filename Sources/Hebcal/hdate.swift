@@ -148,8 +148,9 @@ func newYear(year: Int) -> Int32 {
 /// ``init(validatingYY:mm:dd:)`` and ``init(validatingAbsdate:)`` throw an
 /// ``HDateError`` instead, for untrusted input.
 ///
-/// Immutable, so instances can be shared freely across threads.
-public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable {
+/// A value type: 8 bytes stored inline, with no heap allocation or reference
+/// counting. Two `HDate`s for the same day are equal and share an ``id``.
+public struct HDate: Comparable, Hashable, Codable, Identifiable, Sendable {
     /// Absolute (R.D.) day number of 1 Tishrei 1, the earliest supported date
     /// (Monday, 7 October 3761 BCE in the proleptic Julian calendar).
     public static let minAbsDate: Int32 = epoch + 1
@@ -161,8 +162,7 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
     /// Absolute (R.D.) day number of 29 Elul ``maxYear``, the latest supported date.
     public static let maxAbsDate: Int32 = 22_563_009
 
-    // Stored compactly, and declared in this order so they pack into 8 bytes,
-    // which keeps each instance in the smallest heap allocation size class.
+    // Stored compactly, and declared in this order so they pack into 8 bytes.
     private let rd: Int32
     private let year: UInt16
     public let mm: HebrewMonth
@@ -170,6 +170,9 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
 
     public var yy: Int { Int(year) }
     public var dd: Int { Int(day) }
+
+    /// The absolute (R.D.) day number, so equal dates have the same identity.
+    public var id: Int32 { rd }
 
     /// Creates a Hebrew date. Adar II in a non-leap year is treated as Adar.
     ///
@@ -187,7 +190,7 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
 
     /// Creates a Hebrew date, checking that `yy` is in `1...HDate.maxYear` and
     /// that `dd` is a day of the month. Adar II in a non-leap year is treated as Adar.
-    public convenience init(validatingYY yy: Int, mm: HebrewMonth, dd: Int) throws(HDateError) {
+    public init(validatingYY yy: Int, mm: HebrewMonth, dd: Int) throws(HDateError) {
         guard yy >= 1 else {
             throw .beforeFirstHebrewDate
         }
@@ -204,14 +207,14 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
     /// The Hebrew date of the Gregorian day `date` falls on in `calendar`.
     ///
     /// - Precondition: The date is in ``minAbsDate``...``maxAbsDate``.
-    public convenience init(date: Date, calendar: Calendar) {
+    public init(date: Date, calendar: Calendar) {
         self.init(absdate: greg2abs(date: date, calendar: calendar))
     }
 
     /// The Hebrew date of the absolute (R.D.) day number `absdate`, checking that
     /// it is in ``minAbsDate``...``maxAbsDate``. Takes an `Int64` so that any
     /// value can be checked.
-    public convenience init(validatingAbsdate absdate: Int64) throws(HDateError) {
+    public init(validatingAbsdate absdate: Int64) throws(HDateError) {
         guard absdate >= Int64(HDate.minAbsDate) else {
             throw .beforeFirstHebrewDate
         }
@@ -252,13 +255,11 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
     }
 
     public static func == (lhs: HDate, rhs: HDate) -> Bool {
-        return lhs.yy == rhs.yy && lhs.mm == rhs.mm && lhs.dd == rhs.dd
+        return lhs.rd == rhs.rd
     }
 
     public func hash(into hasher: inout Hasher) {
-        hasher.combine(yy)
-        hasher.combine(mm)
-        hasher.combine(dd)
+        hasher.combine(rd)
     }
 
     // MARK: Codable
@@ -270,7 +271,7 @@ public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable 
     /// Decodes `yy`, `mm` and `dd`. Any encoded `absdate` is ignored and recomputed.
     /// Throws `DecodingError.dataCorrupted` for a date that
     /// ``init(validatingYY:mm:dd:)`` rejects.
-    public convenience init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let yy = try container.decode(Int.self, forKey: .yy)
         let mm = try container.decode(HebrewMonth.self, forKey: .mm)
