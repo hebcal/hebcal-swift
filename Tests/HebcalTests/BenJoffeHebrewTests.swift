@@ -39,10 +39,10 @@ private enum Reference {
 
     static func daysInMonth(_ month: HebrewMonth, _ year: Int) -> Int {
         switch month {
-        case .IYYAR, .TAMUZ, .ELUL, .TEVET, .ADAR_II: return 29
-        case .ADAR_I: return isLeapYear(year) ? 30 : 29
-        case .CHESHVAN: return daysInYear(year) % 10 == 5 ? 30 : 29
-        case .KISLEV: return daysInYear(year) % 10 == 3 ? 29 : 30
+        case .iyyar, .tamuz, .elul, .tevet, .adarII: return 29
+        case .adarI: return isLeapYear(year) ? 30 : 29
+        case .cheshvan: return daysInYear(year) % 10 == 5 ? 30 : 29
+        case .kislev: return daysInYear(year) % 10 == 3 ? 29 : 30
         default: return 30
         }
     }
@@ -51,7 +51,7 @@ private enum Reference {
         func days<R: Sequence<Int>>(inMonths months: R) -> Int {
             return months.reduce(0) { $0 + daysInMonth(HebrewMonth(rawValue: $1)!, year) }
         }
-        let tishrei = HebrewMonth.TISHREI.rawValue
+        let tishrei = HebrewMonth.tishrei.rawValue
         let daysBefore = month.rawValue < tishrei
             ? days(inMonths: tishrei...(isLeapYear(year) ? 13 : 12)) + days(inMonths: 1..<month.rawValue)
             : days(inMonths: tishrei..<month.rawValue)
@@ -64,7 +64,7 @@ private enum Reference {
             year += 1
         }
         year -= 1
-        var month: HebrewMonth = absdate < hebrew2abs(year, .NISAN, 1) ? .TISHREI : .NISAN
+        var month: HebrewMonth = absdate < hebrew2abs(year, .nisan, 1) ? .tishrei : .nisan
         while absdate > hebrew2abs(year, month, daysInMonth(month, year)) {
             month = HebrewMonth(rawValue: month.rawValue + 1)!
         }
@@ -82,12 +82,12 @@ struct BenJoffeHebrewTests {
         for year in BenJoffeHebrewTests.sampleYears {
             let len = Reference.daysInYear(year)
             let elapsed = elapsedDays(year: year)
-            let days = daysInYear(year: year)
-            let longC = longCheshvan(year: year)
-            let shortK = shortKislev(year: year)
+            let days = HDate.daysInYear(year)
+            let longC = HDate.longCheshvan(year)
+            let shortK = HDate.shortKislev(year)
             if elapsed != Reference.elapsedDays(year)
                 || days != len
-                || isLeapYear(year: year) != Reference.isLeapYear(year)
+                || HDate.isLeapYear(year) != Reference.isLeapYear(year)
                 || longC != (len % 10 == 5)
                 || shortK != (len % 10 == 3) {
                 Issue.record("year \(year)")
@@ -98,15 +98,15 @@ struct BenJoffeHebrewTests {
     @Test func monthSizeMatchesDaysInMonth() {
         for year in 1...12_000 {
             let len = BenJoffeHebrew.yearSize(Int32(year))
-            let leap = isLeapYear(year: year)
+            let leap = HDate.isLeapYear(year)
             for civil in 1...(leap ? 13 : 12) {
                 let month: HebrewMonth
                 if civil < 6 {
                     month = HebrewMonth(rawValue: civil + 6)!
                 } else if civil == 6 {
-                    month = .ADAR_I
+                    month = .adarI
                 } else if leap {
-                    month = civil == 7 ? .ADAR_II : HebrewMonth(rawValue: civil - 7)!
+                    month = civil == 7 ? .adarII : HebrewMonth(rawValue: civil - 7)!
                 } else {
                     month = HebrewMonth(rawValue: civil - 6)!
                 }
@@ -121,22 +121,22 @@ struct BenJoffeHebrewTests {
     /// at a time using the reference month lengths, which is much faster than
     /// calling the reference conversions for each day.
     @Test func everyDateMatchesReference() throws {
-        var absdate = HDate.minAbsDate
+        var absdate = HDate.minRataDieDay
         for year in 1...12_000 {
-            let months: [HebrewMonth] = isLeapYear(year: year)
-                ? [.TISHREI, .CHESHVAN, .KISLEV, .TEVET, .SHVAT, .ADAR_I, .ADAR_II,
-                   .NISAN, .IYYAR, .SIVAN, .TAMUZ, .AV, .ELUL]
-                : [.TISHREI, .CHESHVAN, .KISLEV, .TEVET, .SHVAT, .ADAR_I,
-                   .NISAN, .IYYAR, .SIVAN, .TAMUZ, .AV, .ELUL]
+            let months: [HebrewMonth] = HDate.isLeapYear(year)
+                ? [.tishrei, .cheshvan, .kislev, .tevet, .shvat, .adarI, .adarII,
+                   .nisan, .iyyar, .sivan, .tamuz, .av, .elul]
+                : [.tishrei, .cheshvan, .kislev, .tevet, .shvat, .adarI,
+                   .nisan, .iyyar, .sivan, .tamuz, .av, .elul]
             if Reference.elapsedDays(year) + Reference.epoch != absdate {
                 Issue.record("1 Tishrei \(year) is not absdate \(absdate)")
                 return
             }
             for month in months {
                 for day in 1...Reference.daysInMonth(month, year) {
-                    let h = HDate(absdate: absdate)
-                    let rd = hebrew2abs(year: year, month: month, day: day)
-                    if h.yy != year || h.mm != month || h.dd != day || rd != absdate {
+                    let h = HDate(rataDieDay: absdate)
+                    let rd = hebrewToRataDie(year: year, month: month, day: day)
+                    if h.year != year || h.month != month || h.day != day || rd != absdate {
                         Issue.record("absdate \(absdate): \(h) vs \(day) \(month) \(year)")
                         return
                     }
@@ -152,10 +152,10 @@ struct BenJoffeHebrewTests {
         for year in 1...12_000 {
             for month in HebrewMonth.allCases {
                 for day in [0, 29, 30, 31] {
-                    if year == 1 && month == .TISHREI && day == 0 {
+                    if year == 1 && month == .tishrei && day == 0 {
                         continue  // before 1 Tishrei 1: traps (see HDateTests)
                     }
-                    if hebrew2abs(year: year, month: month, day: day) != Reference.hebrew2abs(year, month, day) {
+                    if hebrewToRataDie(year: year, month: month, day: day) != Reference.hebrew2abs(year, month, day) {
                         Issue.record("\(day) \(month) \(year)")
                     }
                 }
@@ -165,17 +165,17 @@ struct BenJoffeHebrewTests {
 
     /// Dates near the end of the supported range and a few far-future years.
     @Test func farFutureDatesMatchReference() throws {
-        var absdates: [Int32] = Array((HDate.maxAbsDate - 800)...HDate.maxAbsDate)
+        var absdates: [Int32] = Array((HDate.maxRataDieDay - 800)...HDate.maxRataDieDay)
         for year in [20_000, 40_000, 60_000, HDate.maxYear - 1] {
-            let start = Int32(Reference.hebrew2abs(year, .TISHREI, 1))
+            let start = Int32(Reference.hebrew2abs(year, .tishrei, 1))
             absdates += Array((start - 400)...(start + 400))
         }
         for absdate in absdates {
-            let h = HDate(absdate: absdate)
+            let h = HDate(rataDieDay: absdate)
             let (yy, mm, dd) = Reference.abs2hebrew(Int64(absdate))
-            #expect(h.yy == yy && h.mm == mm && h.dd == dd, "absdate \(absdate): \(h) != \(dd) \(mm) \(yy)")
-            #expect(hebrew2abs(year: yy, month: mm, day: dd) == absdate)
+            #expect(h.year == yy && h.month == mm && h.day == dd, "absdate \(absdate): \(h) != \(dd) \(mm) \(yy)")
+            #expect(hebrewToRataDie(year: yy, month: mm, day: dd) == absdate)
         }
-        #expect(Reference.elapsedDays(HDate.maxYear + 1) + Reference.epoch == HDate.maxAbsDate + 1)
+        #expect(Reference.elapsedDays(HDate.maxYear + 1) + Reference.epoch == HDate.maxRataDieDay + 1)
     }
 }

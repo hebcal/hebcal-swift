@@ -8,12 +8,12 @@ public enum HavdalahOpinion {
 /// Candle-lighting and Havdalah times, matching the rounding conventions of
 /// `@hebcal/core` (`Zmanim.sunsetOffset()`, `Zmanim.tzeit()` and `HavdalahEvent`).
 /// Times are computed with ``NOAACalculator`` using sea-level sunset.
-public struct Zmanim {
+public enum Zmanim {
 
     /// Candle lighting: `minutesBeforeSunset` minutes before sunset (typically 18; 40 in Jerusalem),
     /// with sunset's seconds discarded. The sign of `minutesBeforeSunset` is ignored, so `18` and `-18`
     /// are equivalent. Returns `nil` if the sun does not set on that date.
-    public static func getCandleLightingTime(for date: Date, latitude: Double, longitude: Double, timeZone: TimeZone, minutesBeforeSunset: Int = 18) -> Date? {
+    public static func candleLighting(on date: Date, latitude: Double, longitude: Double, timeZone: TimeZone, minutesBeforeSunset: Int = 18) -> Date? {
         let astro = astronomicalCalendar(for: date, latitude: latitude, longitude: longitude, timeZone: timeZone)
         guard let sunset = astro.getSeaLevelSunset() else {
             // Sunset might not occur in polar regions
@@ -25,7 +25,7 @@ public struct Zmanim {
     /// Havdalah as a fixed number of minutes after sunset, or when the sun reaches an angle
     /// below the horizon (tzeit hakochavim), rounded to the nearest minute.
     /// Returns `nil` if the sun does not reach that point on that date.
-    public static func getHavdalahTime(for date: Date, latitude: Double, longitude: Double, timeZone: TimeZone, opinion: HavdalahOpinion) -> Date? {
+    public static func havdalah(on date: Date, latitude: Double, longitude: Double, timeZone: TimeZone, opinion: HavdalahOpinion) -> Date? {
         let astro = astronomicalCalendar(for: date, latitude: latitude, longitude: longitude, timeZone: timeZone)
 
         switch opinion {
@@ -42,7 +42,7 @@ public struct Zmanim {
 
     /// Sea-level sunset (not rounded), e.g. for deciding when the Hebrew date changes.
     /// Returns `nil` if the sun does not set on that date.
-    public static func getSunset(for date: Date, latitude: Double, longitude: Double, timeZone: TimeZone) -> Date? {
+    public static func sunset(on date: Date, latitude: Double, longitude: Double, timeZone: TimeZone) -> Date? {
         return astronomicalCalendar(for: date, latitude: latitude, longitude: longitude, timeZone: timeZone)
             .getSeaLevelSunset()
     }
@@ -51,7 +51,7 @@ public struct Zmanim {
     /// (3 medium-sized stars), rounded to the nearest minute. Used for weekday Chanukah
     /// candle lighting, matching `@hebcal/core`'s `Zmanim.beinHaShmashos()`.
     /// Returns `nil` if the sun does not reach 7.083° below the horizon on that date.
-    public static func getBeinHaShmashosTime(for date: Date, latitude: Double, longitude: Double, timeZone: TimeZone) -> Date? {
+    public static func beinHashmashos(on date: Date, latitude: Double, longitude: Double, timeZone: TimeZone) -> Date? {
         let astro = astronomicalCalendar(for: date, latitude: latitude, longitude: longitude, timeZone: timeZone)
         guard let tzeit = astro.getSunsetOffsetByDegrees(NOAACalculator.geometricZenith + 7.083) else {
             return nil

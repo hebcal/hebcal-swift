@@ -13,14 +13,14 @@ struct CalendarMathTests {
 
     @Test(arguments: [5779, 5782, 5784, 5749, 5252, 4528])
     func leapYear(year: Int) {
-        #expect(isLeapYear(year: year))
-        #expect(monthsInYear(year: year) == 13)
+        #expect(HDate.isLeapYear(year))
+        #expect(HDate.monthsInYear(year) == 13)
     }
 
     @Test(arguments: [5780, 5781, 5783, 5778, 5511, 4527])
     func nonLeapYear(year: Int) {
-        #expect(!isLeapYear(year: year))
-        #expect(monthsInYear(year: year) == 12)
+        #expect(!HDate.isLeapYear(year))
+        #expect(HDate.monthsInYear(year) == 12)
     }
 
     @Test(arguments: [
@@ -28,43 +28,43 @@ struct CalendarMathTests {
         (5785, 355), (5786, 354), (5787, 385), (5788, 355), (5789, 354),
         (3762, 383), (3671, 354), (1234, 353), (123, 355), (2, 355), (1, 355),
     ])
-    func daysInYear(year: Int, expected: Int) throws {
-        #expect(Hebcal.daysInYear(year: year) == expected)
+    func daysInYear(year: Int, expected: Int) {
+        #expect(HDate.daysInYear(year) == expected)
     }
 
     @Test(arguments: [
-        (HebrewMonth.IYYAR, 5780, 29), (.SIVAN, 5780, 30),
-        (.CHESHVAN, 5782, 29), (.CHESHVAN, 5783, 30),
-        (.KISLEV, 5783, 30), (.KISLEV, 5784, 29),
+        (HebrewMonth.iyyar, 5780, 29), (.sivan, 5780, 30),
+        (.cheshvan, 5782, 29), (.cheshvan, 5783, 30),
+        (.kislev, 5783, 30), (.kislev, 5784, 29),
     ])
-    func daysInMonth(month: HebrewMonth, year: Int, expected: Int) throws {
-        #expect(Hebcal.daysInMonth(month: month, year: year) == expected)
+    func daysInMonth(month: HebrewMonth, year: Int, expected: Int) {
+        #expect(HDate.daysInMonth(month, year: year) == expected)
     }
 }
 
 struct HDateTests {
     /// Hebrew dates and their absolute (R.D.) day numbers.
     static let absDates: [(Int, HebrewMonth, Int, Int32)] = [
-        (5769, .CHESHVAN, 15, 733359),
-        (5708, .IYYAR, 6, 711262),
-        (3762, .TISHREI, 1, 249),
-        (3761, .NISAN, 1, 72),
-        (3761, .TEVET, 18, 1),
-        (3761, .TEVET, 17, 0),
-        (3761, .TEVET, 16, -1),
-        (3761, .TEVET, 1, -16),
-        (9999, .ELUL, 29, 2278650),
+        (5769, .cheshvan, 15, 733359),
+        (5708, .iyyar, 6, 711262),
+        (3762, .tishrei, 1, 249),
+        (3761, .nisan, 1, 72),
+        (3761, .tevet, 18, 1),
+        (3761, .tevet, 17, 0),
+        (3761, .tevet, 16, -1),
+        (3761, .tevet, 1, -16),
+        (9999, .elul, 29, 2278650),
     ]
 
     @Test(arguments: absDates)
     func hebrewToAbs(year: Int, month: HebrewMonth, day: Int, abs: Int32) throws {
-        #expect(hebrew2abs(year: year, month: month, day: day) == abs)
-        #expect(HDate(yy: year, mm: month, dd: day).abs() == abs)
+        #expect(hebrewToRataDie(year: year, month: month, day: day) == abs)
+        #expect(HDate(year: year, month: month, day: day).rataDieDay == abs)
     }
 
     @Test(arguments: absDates)
     func absToHebrew(year: Int, month: HebrewMonth, day: Int, abs: Int32) throws {
-        #expect(HDate(absdate: abs) == HDate(yy: year, mm: month, dd: day))
+        #expect(HDate(rataDieDay: abs) == HDate(year: year, month: month, day: day))
     }
 
     @Test(arguments: [
@@ -74,25 +74,25 @@ struct HDateTests {
     ])
     func fromDate(calendar: Calendar) throws {
         let date = Date(timeIntervalSince1970: 1307032496)
-        #expect(HDate(date: date, calendar: calendar) == HDate(yy: 5771, mm: .IYYAR, dd: 29))
+        #expect(HDate(date: date, calendar: calendar) == HDate(year: 5771, month: .iyyar, day: 29))
     }
 
     @Test func adar2InNonLeapYearIsAdar() throws {
-        let hd = HDate(yy: 5785, mm: .ADAR_II, dd: 14)
-        #expect(hd.mm == .ADAR_I)
+        let hd = HDate(year: 5785, month: .adarII, day: 14)
+        #expect(hd.month == .adarI)
         #expect(hd.description == "14 Adar 5785")
     }
 
     @Test func codableRoundTrip() throws {
-        let hd = HDate(yy: 5785, mm: .TISHREI, dd: 1)
+        let hd = HDate(year: 5785, month: .tishrei, day: 1)
         let data = try JSONEncoder().encode(hd)
         let decoded = try JSONDecoder().decode(HDate.self, from: data)
         #expect(decoded == hd)
-        #expect(decoded.abs() == hd.abs())
+        #expect(decoded.rataDieDay == hd.rataDieDay)
 
         // Older versions of the library read `absdate` if present, so keep writing it
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect((json["absdate"] as? Int64).flatMap { Int32(exactly: $0) } == hd.abs())
+        #expect((json["absdate"] as? Int64).flatMap { Int32(exactly: $0) } == hd.rataDieDay)
     }
 
     @Test(arguments: [
@@ -101,25 +101,75 @@ struct HDateTests {
     ])
     func decodesLegacyPayloads(json: String) throws {
         let hd = try JSONDecoder().decode(HDate.self, from: Data(json.utf8))
-        #expect(hd == HDate(yy: 5785, mm: .TISHREI, dd: 1))
-        #expect(hd.abs() == 739162)
+        #expect(hd == HDate(year: 5785, month: .tishrei, day: 1))
+        #expect(hd.rataDieDay == 739162)
     }
 
     @Test func firstHebrewDate() throws {
-        #expect(HDate.minAbsDate == -1373427)
-        let first = HDate(absdate: HDate.minAbsDate)
-        #expect(first == HDate(yy: 1, mm: .TISHREI, dd: 1))
-        #expect(first.abs() == HDate.minAbsDate)
-        #expect(first.dow() == .MON)  // Molad BaHaRaD
+        #expect(HDate.minRataDieDay == -1373427)
+        let first = HDate(rataDieDay: HDate.minRataDieDay)
+        #expect(first == HDate(year: 1, month: .tishrei, day: 1))
+        #expect(first.rataDieDay == HDate.minRataDieDay)
+        #expect(first.dayOfWeek == .monday)  // Molad BaHaRaD
+    }
+
+    @Test func strideable() {
+        let roshHashana = HDate(year: 5785, month: .tishrei, day: 1)
+        let yomKippur = HDate(year: 5785, month: .tishrei, day: 10)
+        #expect(roshHashana.distance(to: yomKippur) == 9)
+        #expect(roshHashana.advanced(by: 9) == yomKippur)
+        #expect(yomKippur.advanced(by: -9) == roshHashana)
+        #expect(Array(roshHashana...yomKippur).count == 10)
+        #expect((roshHashana..<yomKippur).map(\.day) == Array(1...9))
+        let shabbatot = stride(from: roshHashana.onOrAfter(dayOfWeek: .saturday),
+                               to: HDate(year: 5786, month: .tishrei, day: 1), by: 7)
+        #expect(shabbatot.allSatisfy { $0.dayOfWeek == .saturday })
+        let yearDays = roshHashana..<HDate(year: 5786, month: .tishrei, day: 1)
+        #expect(Array(shabbatot) == yearDays.filter { $0.dayOfWeek == .saturday })
+        #expect(Array(shabbatot).count == 51)  // 355 days from a Thursday
+        let first = HDate(rataDieDay: HDate.minRataDieDay)
+        let last = HDate(rataDieDay: HDate.maxRataDieDay)
+        #expect(first.distance(to: last) == Int(HDate.maxRataDieDay - HDate.minRataDieDay))
+        #expect(first.advanced(by: first.distance(to: last)) == last)
+    }
+
+    @Test func strideableTrapsOutsideSupportedRange() async {
+        await #expect(processExitsWith: .failure) {
+            _ = HDate(rataDieDay: HDate.maxRataDieDay).advanced(by: 1)
+        }
+        await #expect(processExitsWith: .failure) {
+            _ = HDate(rataDieDay: HDate.minRataDieDay).advanced(by: -1)
+        }
+        await #expect(processExitsWith: .failure) {
+            _ = HDate(year: 5785, month: .tishrei, day: 1).advanced(by: .max)
+        }
+    }
+
+    @Test func conversionsAndDescriptions() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let hd = HDate(year: 5785, month: .tishrei, day: 1)
+        let date = DateComponents(calendar: calendar, year: 2024, month: 10, day: 3).date!
+        #expect(hd.date(in: calendar) == date)
+        #expect(HDate(date: date, calendar: calendar) == hd)
+        #expect(HDate(date: hd.date()) == hd)  // both default to the current calendar
+        #expect(hd.dayOfWeek == .thursday)
+        #expect(hd.monthName == "Tishrei")
+        #expect(hd.description == "1 Tishrei 5785")
+        #expect("\(hd)" == "1 Tishrei 5785")
+        #expect(hd.render() == "1 Tishrei 5785")
+        let ev = HEvent(hdate: hd, desc: "Rosh Hashana 5785", flags: [.chag, .lightCandlesTzeis])
+        #expect(ev.description == "Rosh Hashana 5785")
+        #expect(HEvent(hdate: hd, desc: "x").flags.isEmpty)
     }
 
     @Test func valueSemantics() {
         #expect(MemoryLayout<HDate>.size == 8)
-        let a = HDate(yy: 5785, mm: .TISHREI, dd: 1)
-        let b = HDate(absdate: 739162)
+        let a = HDate(year: 5785, month: .tishrei, day: 1)
+        let b = HDate(rataDieDay: 739162)
         #expect(a == b)
         #expect(a.id == b.id)
-        #expect(a.id == a.abs())
+        #expect(a.id == a.rataDieDay)
         #expect(Set([a, b, a.next()]).count == 2)
         #expect(a.hashValue == b.hashValue)
         #expect(a != a.next() && a.id != a.next().id)
@@ -127,42 +177,42 @@ struct HDateTests {
 
     @Test func lastHebrewDate() {
         #expect(HDate.maxYear == 65535)
-        #expect(HDate.maxAbsDate == 22_563_009)
-        let last = HDate(absdate: HDate.maxAbsDate)
-        #expect(last == HDate(yy: HDate.maxYear, mm: .ELUL, dd: 29))
-        #expect(last.abs() == HDate.maxAbsDate)
-        #expect(newYear(year: HDate.maxYear + 1) == HDate.maxAbsDate + 1)
-        #expect(HDate(absdate: HDate.maxAbsDate).prev().next() == last)
-        #expect(HDate(absdate: HDate.minAbsDate).next().prev() == HDate(yy: 1, mm: .TISHREI, dd: 1))
+        #expect(HDate.maxRataDieDay == 22_563_009)
+        let last = HDate(rataDieDay: HDate.maxRataDieDay)
+        #expect(last == HDate(year: HDate.maxYear, month: .elul, day: 29))
+        #expect(last.rataDieDay == HDate.maxRataDieDay)
+        #expect(newYear(year: HDate.maxYear + 1) == HDate.maxRataDieDay + 1)
+        #expect(HDate(rataDieDay: HDate.maxRataDieDay).previous().next() == last)
+        #expect(HDate(rataDieDay: HDate.minRataDieDay).next().previous() == HDate(year: 1, month: .tishrei, day: 1))
     }
 
     @Test func validatingInitializers() throws {
-        #expect(try HDate(validatingAbsdate: Int64(HDate.minAbsDate)) == HDate(yy: 1, mm: .TISHREI, dd: 1))
-        #expect(try HDate(validatingAbsdate: Int64(HDate.maxAbsDate)).abs() == HDate.maxAbsDate)
-        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(validatingAbsdate: Int64(HDate.minAbsDate) - 1) }
-        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(validatingAbsdate: .min) }
-        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(validatingAbsdate: Int64(HDate.maxAbsDate) + 1) }
-        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(validatingAbsdate: .max) }
+        #expect(try HDate(validatingRataDieDay: Int64(HDate.minRataDieDay)) == HDate(year: 1, month: .tishrei, day: 1))
+        #expect(try HDate(validatingRataDieDay: Int64(HDate.maxRataDieDay)).rataDieDay == HDate.maxRataDieDay)
+        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(validatingRataDieDay: Int64(HDate.minRataDieDay) - 1) }
+        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(validatingRataDieDay: .min) }
+        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(validatingRataDieDay: Int64(HDate.maxRataDieDay) + 1) }
+        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(validatingRataDieDay: .max) }
 
-        #expect(try HDate(validatingYY: 1, mm: .TISHREI, dd: 1).abs() == HDate.minAbsDate)
-        #expect(try HDate(validatingYY: 5785, mm: .ADAR_II, dd: 14).mm == .ADAR_I)
-        #expect(try HDate(validatingYY: HDate.maxYear, mm: .ELUL, dd: 29).abs() == HDate.maxAbsDate)
-        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(validatingYY: 0, mm: .ELUL, dd: 29) }
-        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(validatingYY: .min, mm: .ELUL, dd: 29) }
+        #expect(try HDate(validatingYear: 1, month: .tishrei, day: 1).rataDieDay == HDate.minRataDieDay)
+        #expect(try HDate(validatingYear: 5785, month: .adarII, day: 14).month == .adarI)
+        #expect(try HDate(validatingYear: HDate.maxYear, month: .elul, day: 29).rataDieDay == HDate.maxRataDieDay)
+        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(validatingYear: 0, month: .elul, day: 29) }
+        #expect(throws: HDateError.beforeFirstHebrewDate) { try HDate(validatingYear: .min, month: .elul, day: 29) }
         #expect(throws: HDateError.afterLastHebrewDate) {
-            try HDate(validatingYY: HDate.maxYear + 1, mm: .TISHREI, dd: 1)
+            try HDate(validatingYear: HDate.maxYear + 1, month: .tishrei, day: 1)
         }
-        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(validatingYY: .max, mm: .TISHREI, dd: 1) }
-        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYY: 1, mm: .TISHREI, dd: 0) }
-        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYY: 5785, mm: .IYYAR, dd: 30) }
-        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYY: 5785, mm: .TISHREI, dd: 256) }
-        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYY: 5785, mm: .TISHREI, dd: .max) }
-        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYY: HDate.maxYear, mm: .ELUL, dd: 30) }
+        #expect(throws: HDateError.afterLastHebrewDate) { try HDate(validatingYear: .max, month: .tishrei, day: 1) }
+        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYear: 1, month: .tishrei, day: 0) }
+        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYear: 5785, month: .iyyar, day: 30) }
+        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYear: 5785, month: .tishrei, day: 256) }
+        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYear: 5785, month: .tishrei, day: .max) }
+        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYear: HDate.maxYear, month: .elul, day: 30) }
         // 5781 is deficient (29 Cheshvan, 29 Kislev); 5785 is complete (30, 30).
-        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYY: 5781, mm: .KISLEV, dd: 30) }
-        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYY: 5781, mm: .CHESHVAN, dd: 30) }
-        #expect(HDate(yy: 5785, mm: .KISLEV, dd: 30).dd == 30)
-        #expect(HDate(yy: 5785, mm: .CHESHVAN, dd: 30).dd == 30)
+        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYear: 5781, month: .kislev, day: 30) }
+        #expect(throws: HDateError.dayOutOfRange) { try HDate(validatingYear: 5781, month: .cheshvan, day: 30) }
+        #expect(HDate(year: 5785, month: .kislev, day: 30).day == 30)
+        #expect(HDate(year: 5785, month: .cheshvan, day: 30).day == 30)
     }
 
     @Test func decodingInvalidDatesThrows() {
@@ -181,61 +231,61 @@ struct HDateTests {
 
     @Test func int32Extremes() {
         // No overflow traps at the ends of the Int32 range.
-        #expect(dayOnOrBefore(dayOfWeek: .SAT, absdate: .max) <= .max)
-        _ = dayOnOrBefore(dayOfWeek: .SAT, absdate: .min)
-        #expect(hebrew2abs(year: 5785, month: .TISHREI, day: 0) == 739161)
+        #expect(rataDieOnOrBefore(.saturday, .max) <= .max)
+        _ = rataDieOnOrBefore(.saturday, .min)
+        #expect(hebrewToRataDie(year: 5785, month: .tishrei, day: 0) == 739161)
     }
 
     @Test func gregorianHelpers() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let date = DateComponents(calendar: calendar, year: 2024, month: 10, day: 3).date!
-        #expect(greg2abs(date: date, calendar: calendar) == 739162)
-        #expect(abs2greg(absdate: 739162, calendar: calendar) == date)
+        #expect(gregorianToRataDie(date: date, calendar: calendar) == 739162)
+        #expect(rataDieToGregorian(739162, calendar: calendar) == date)
         // greg2abs and abs2greg round-trip from the first HDate through the last.
-        for absdate in stride(from: HDate.minAbsDate, through: HDate.maxAbsDate, by: 997) {
-            let d = abs2greg(absdate: absdate, calendar: calendar)
-            let back = greg2abs(date: d, calendar: calendar)
+        for absdate in stride(from: HDate.minRataDieDay, through: HDate.maxRataDieDay, by: 997) {
+            let d = rataDieToGregorian(absdate, calendar: calendar)
+            let back = gregorianToRataDie(date: d, calendar: calendar)
             if back != absdate {
                 Issue.record("\(absdate) -> \(calendar.dateComponents([.era, .year, .month, .day], from: d)) -> \(back)")
             }
         }
-        #expect(HDate(absdate: HDate.maxAbsDate).greg() > date)
+        #expect(HDate(rataDieDay: HDate.maxRataDieDay).date() > date)
         // BCE days, including year 0 (1 BCE) and the first HDate.
-        for absdate in [HDate.minAbsDate, -366, -365, -1, 0, 1] as [Int32] {
-            let d = abs2greg(absdate: absdate, calendar: calendar)
-            #expect(greg2abs(date: d, calendar: calendar) == absdate)
-            #expect(HDate(date: d, calendar: calendar).abs() == absdate)
+        for absdate in [HDate.minRataDieDay, -366, -365, -1, 0, 1] as [Int32] {
+            let d = rataDieToGregorian(absdate, calendar: calendar)
+            #expect(gregorianToRataDie(date: d, calendar: calendar) == absdate)
+            #expect(HDate(date: d, calendar: calendar).rataDieDay == absdate)
         }
-        #expect(HDate(date: abs2greg(absdate: HDate.minAbsDate, calendar: calendar), calendar: calendar)
-                == HDate(yy: 1, mm: .TISHREI, dd: 1))
+        #expect(HDate(date: rataDieToGregorian(HDate.minRataDieDay, calendar: calendar), calendar: calendar)
+                == HDate(year: 1, month: .tishrei, day: 1))
     }
 
     @Test func sedraLookupInOtherYears() {
-        let sedra = Sedra(year: 5785, il: false)
+        let sedra = Sedra(year: 5785, inIsrael: false)
         // Earlier and much later years, which used to crash (negative index)
         // or recurse one year at a time.
-        let bereshit5700 = HDate(yy: 5700, mm: .TISHREI, dd: 25)
-        #expect(sedra.lookup(hdate: bereshit5700, lang: .en)
-                == Sedra(year: 5700, il: false).lookup(hdate: bereshit5700, lang: .en))
-        let later = HDate(yy: 60_000, mm: .SHVAT, dd: 1)
-        #expect(sedra.lookup(hdate: later, lang: .en)
-                == Sedra(year: 60_000, il: false).lookup(hdate: later, lang: .en))
+        let bereshit5700 = HDate(year: 5700, month: .tishrei, day: 25)
+        #expect(sedra.parsha(on: bereshit5700, language: .en)
+                == Sedra(year: 5700, inIsrael: false).parsha(on: bereshit5700, language: .en))
+        let later = HDate(year: 60_000, month: .shvat, day: 1)
+        #expect(sedra.parsha(on: later, language: .en)
+                == Sedra(year: 60_000, inIsrael: false).parsha(on: later, language: .en))
     }
 
     @Test func holidaysAtEitherEnd() {
-        #expect(!getAllHolidaysForYear(year: 1).isEmpty)
-        #expect(!getAllHolidaysForYear(year: HDate.maxYear - 1).isEmpty)
+        #expect(!HEvent.allHolidays(forYear: 1).isEmpty)
+        #expect(!HEvent.allHolidays(forYear: HDate.maxYear - 1).isEmpty)
     }
 
     // Dates outside 1 Tishrei 1 ... 29 Elul 65535 are programmer errors and trap.
 
     @Test func hdateBeforeFirstDateTraps() async {
-        await #expect(processExitsWith: .failure) { _ = HDate(absdate: HDate.minAbsDate - 1) }
-        await #expect(processExitsWith: .failure) { _ = HDate(yy: 0, mm: .ELUL, dd: 29) }
-        await #expect(processExitsWith: .failure) { _ = HDate(absdate: HDate.minAbsDate).prev() }
+        await #expect(processExitsWith: .failure) { _ = HDate(rataDieDay: HDate.minRataDieDay - 1) }
+        await #expect(processExitsWith: .failure) { _ = HDate(year: 0, month: .elul, day: 29) }
+        await #expect(processExitsWith: .failure) { _ = HDate(rataDieDay: HDate.minRataDieDay).previous() }
         await #expect(processExitsWith: .failure) {
-            _ = HDate(absdate: HDate.minAbsDate).before(dayOfWeek: .SUN)
+            _ = HDate(rataDieDay: HDate.minRataDieDay).before(dayOfWeek: .sunday)
         }
         await #expect(processExitsWith: .failure) {
             // 1 January 4000 BCE, before 1 Tishrei 1 (7 October 3761 BCE).
@@ -247,13 +297,13 @@ struct HDateTests {
     }
 
     @Test func hdateAfterLastDateTraps() async {
-        await #expect(processExitsWith: .failure) { _ = HDate(absdate: HDate.maxAbsDate + 1) }
-        await #expect(processExitsWith: .failure) { _ = HDate(absdate: .max) }
-        await #expect(processExitsWith: .failure) { _ = HDate(yy: HDate.maxYear + 1, mm: .TISHREI, dd: 1) }
-        await #expect(processExitsWith: .failure) { _ = HDate(absdate: HDate.maxAbsDate).next() }
+        await #expect(processExitsWith: .failure) { _ = HDate(rataDieDay: HDate.maxRataDieDay + 1) }
+        await #expect(processExitsWith: .failure) { _ = HDate(rataDieDay: .max) }
+        await #expect(processExitsWith: .failure) { _ = HDate(year: HDate.maxYear + 1, month: .tishrei, day: 1) }
+        await #expect(processExitsWith: .failure) { _ = HDate(rataDieDay: HDate.maxRataDieDay).next() }
         await #expect(processExitsWith: .failure) {
-            let last = HDate(absdate: HDate.maxAbsDate)
-            _ = last.after(dayOfWeek: last.dow())
+            let last = HDate(rataDieDay: HDate.maxRataDieDay)
+            _ = last.after(dayOfWeek: last.dayOfWeek)
         }
         await #expect(processExitsWith: .failure) {
             var calendar = Calendar(identifier: .gregorian)
@@ -264,79 +314,83 @@ struct HDateTests {
     }
 
     @Test func hdateDayNotInMonthTraps() async {
-        await #expect(processExitsWith: .failure) { _ = HDate(yy: 5785, mm: .IYYAR, dd: 30) }
-        await #expect(processExitsWith: .failure) { _ = HDate(yy: 5781, mm: .KISLEV, dd: 30) }
-        await #expect(processExitsWith: .failure) { _ = HDate(yy: 5785, mm: .TISHREI, dd: 0) }
+        await #expect(processExitsWith: .failure) { _ = HDate(year: 5785, month: .iyyar, day: 30) }
+        await #expect(processExitsWith: .failure) { _ = HDate(year: 5781, month: .kislev, day: 30) }
+        await #expect(processExitsWith: .failure) { _ = HDate(year: 5785, month: .tishrei, day: 0) }
     }
 
     @Test func calendarFunctionsTrapOutsideSupportedYears() async {
-        await #expect(processExitsWith: .failure) { _ = daysInYear(year: 0) }
-        await #expect(processExitsWith: .failure) { _ = daysInYear(year: HDate.maxYear + 1) }
-        await #expect(processExitsWith: .failure) { _ = daysInMonth(month: .KISLEV, year: -5) }
-        await #expect(processExitsWith: .failure) { _ = daysInMonth(month: .KISLEV, year: .max) }
-        await #expect(processExitsWith: .failure) { _ = longCheshvan(year: .min) }
-        await #expect(processExitsWith: .failure) { _ = shortKislev(year: HDate.maxYear + 1) }
-        await #expect(processExitsWith: .failure) { _ = getAllHolidaysForYear(year: HDate.maxYear) }
-        await #expect(processExitsWith: .failure) { _ = Sedra(year: 0, il: false) }
-        await #expect(processExitsWith: .failure) { _ = Sedra(year: HDate.maxYear + 1, il: false) }
+        await #expect(processExitsWith: .failure) { _ = HDate.daysInYear(0) }
+        await #expect(processExitsWith: .failure) { _ = HDate.daysInYear(HDate.maxYear + 1) }
+        await #expect(processExitsWith: .failure) { _ = HDate.daysInMonth(.kislev, year: -5) }
+        await #expect(processExitsWith: .failure) { _ = HDate.daysInMonth(.kislev, year: .max) }
+        await #expect(processExitsWith: .failure) { _ = HDate.longCheshvan(.min) }
+        await #expect(processExitsWith: .failure) { _ = HDate.shortKislev(HDate.maxYear + 1) }
+        await #expect(processExitsWith: .failure) { _ = HEvent.allHolidays(forYear: HDate.maxYear) }
+        await #expect(processExitsWith: .failure) { _ = Sedra(year: 0, inIsrael: false) }
+        await #expect(processExitsWith: .failure) { _ = Sedra(year: HDate.maxYear + 1, inIsrael: false) }
     }
 
     @Test func hebrew2absTrapsOutsideSupportedRange() async {
-        await #expect(processExitsWith: .failure) { _ = hebrew2abs(year: 0, month: .ELUL, day: 29) }
-        await #expect(processExitsWith: .failure) { _ = hebrew2abs(year: HDate.maxYear + 1, month: .TISHREI, day: 1) }
-        await #expect(processExitsWith: .failure) { _ = hebrew2abs(year: 1, month: .TISHREI, day: 0) }
-        await #expect(processExitsWith: .failure) { _ = hebrew2abs(year: 5785, month: .TISHREI, day: .min) }
-        await #expect(processExitsWith: .failure) { _ = hebrew2abs(year: 5785, month: .TISHREI, day: .max) }
-        await #expect(processExitsWith: .failure) { _ = hebrew2abs(year: HDate.maxYear, month: .ELUL, day: 30) }
+        await #expect(processExitsWith: .failure) { _ = hebrewToRataDie(year: 0, month: .elul, day: 29) }
+        await #expect(processExitsWith: .failure) { _ = hebrewToRataDie(year: HDate.maxYear + 1, month: .tishrei, day: 1) }
+        await #expect(processExitsWith: .failure) { _ = hebrewToRataDie(year: 1, month: .tishrei, day: 0) }
+        await #expect(processExitsWith: .failure) { _ = hebrewToRataDie(year: 5785, month: .tishrei, day: .min) }
+        await #expect(processExitsWith: .failure) { _ = hebrewToRataDie(year: 5785, month: .tishrei, day: .max) }
+        await #expect(processExitsWith: .failure) { _ = hebrewToRataDie(year: HDate.maxYear, month: .elul, day: 30) }
     }
 
     @Test func gregorianHelpersTrapOutsideSupportedRange() async {
         await #expect(processExitsWith: .failure) {
-            _ = abs2greg(absdate: HDate.minAbsDate - 1, calendar: Calendar(identifier: .gregorian))
+            _ = rataDieToGregorian(HDate.minRataDieDay - 1, calendar: Calendar(identifier: .gregorian))
         }
         await #expect(processExitsWith: .failure) {
             // Within Int32, but past what Foundation's calendar can build.
-            _ = abs2greg(absdate: .max, calendar: Calendar(identifier: .gregorian))
+            _ = rataDieToGregorian(.max, calendar: Calendar(identifier: .gregorian))
         }
         await #expect(processExitsWith: .failure) {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(identifier: "UTC")!
-            _ = greg2abs(date: DateComponents(calendar: calendar, era: 0, year: 4000, month: 1, day: 1).date!,
+            _ = gregorianToRataDie(date: DateComponents(calendar: calendar, era: 0, year: 4000, month: 1, day: 1).date!,
                          calendar: calendar)
         }
         await #expect(processExitsWith: .failure) {
             // About 1 million years BCE, where Foundation's components are unusable.
-            _ = greg2abs(date: Date(timeIntervalSince1970: -1_000_000 * 365.2425 * 86400))
+            _ = gregorianToRataDie(date: Date(timeIntervalSince1970: -1_000_000 * 365.2425 * 86400))
         }
         await #expect(processExitsWith: .failure) {
             // Past Int32 day numbers.
-            _ = greg2abs(date: Date(timeIntervalSince1970: 7_000_000 * 365.2425 * 86400))
+            _ = gregorianToRataDie(date: Date(timeIntervalSince1970: 7_000_000 * 365.2425 * 86400))
         }
         await #expect(processExitsWith: .failure) {
             // Within Int32, but past Foundation's calendar, which returns wrong components.
-            _ = greg2abs(date: Date(timeIntervalSince1970: 3_000_000 * 365.2425 * 86400))
+            _ = gregorianToRataDie(date: Date(timeIntervalSince1970: 3_000_000 * 365.2425 * 86400))
         }
     }
 
     @Test func sedraLookupTrapsOutsideSupportedRange() async {
-        await #expect(processExitsWith: .failure) { _ = Sedra(year: 5785, il: false).lookup(absdate: .min, lang: .en) }
-        await #expect(processExitsWith: .failure) { _ = Sedra(year: 5785, il: false).lookup(absdate: .max, lang: .en) }
+        await #expect(processExitsWith: .failure) {
+            _ = Sedra(year: 5785, inIsrael: false).parsha(onRataDie: .min, language: .en)
+        }
+        await #expect(processExitsWith: .failure) {
+            _ = Sedra(year: 5785, inIsrael: false).parsha(onRataDie: .max, language: .en)
+        }
         await #expect(processExitsWith: .failure) {
             // The following Saturday is after 29 Elul 65535.
-            _ = Sedra(year: 5785, il: false).lookup(absdate: HDate.maxAbsDate, lang: .en)
+            _ = Sedra(year: 5785, inIsrael: false).parsha(on: HDate(rataDieDay: HDate.maxRataDieDay))
         }
     }
 
-    @Test(arguments: [HDate.minAbsDate, -1_000_000, -8, -5, -1, 0, 1, 6, 739162, HDate.maxAbsDate])
+    @Test(arguments: [HDate.minRataDieDay, -1_000_000, -8, -5, -1, 0, 1, 6, 739162, HDate.maxRataDieDay])
     func dayOfWeekArithmetic(absdate: Int32) throws {
         // Absolute day 1 (1 January 1 CE) was a Monday, so day 0 was a Sunday.
         let expected = DayOfWeek(rawValue: Int(((absdate % 7) + 7) % 7))!
-        #expect(HDate(absdate: absdate).dow() == expected)
+        #expect(HDate(rataDieDay: absdate).dayOfWeek == expected)
         for dow in DayOfWeek.allCases {
-            let onOrBefore = dayOnOrBefore(dayOfWeek: dow, absdate: absdate)
+            let onOrBefore = rataDieOnOrBefore(dow, absdate)
             #expect(onOrBefore <= absdate && absdate - onOrBefore < 7)
-            if onOrBefore >= HDate.minAbsDate {
-                #expect(HDate(absdate: onOrBefore).dow() == dow)
+            if onOrBefore >= HDate.minRataDieDay {
+                #expect(HDate(rataDieDay: onOrBefore).dayOfWeek == dow)
             }
         }
     }
@@ -344,8 +398,8 @@ struct HDateTests {
     @Test(arguments: [1, 2, 3000, 3761])
     func earlyYears(year: Int) throws {
         // Rosh Hashana on or before absolute day 0 used to crash these
-        #expect(!getAllHolidaysForYear(year: year).isEmpty)
-        #expect(Sedra(year: year, il: false).find(0) != nil)
+        #expect(!HEvent.allHolidays(forYear: year).isEmpty)
+        #expect(Sedra(year: year, inIsrael: false).date(ofParsha: 0) != nil)
     }
 
     @Test func concurrentCreation() async {
@@ -355,8 +409,8 @@ struct HDateTests {
             for i in 0..<64 {
                 group.addTask {
                     for year in (5700 + i * 5)...(5700 + i * 5 + 40) {
-                        let hd = HDate(yy: year, mm: .TISHREI, dd: 1)
-                        #expect(HDate(absdate: hd.abs()).yy == year)
+                        let hd = HDate(year: year, month: .tishrei, day: 1)
+                        #expect(HDate(rataDieDay: hd.rataDieDay).year == year)
                     }
                 }
             }

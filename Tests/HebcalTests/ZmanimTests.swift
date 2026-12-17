@@ -41,12 +41,12 @@ struct ZmanimTests {
     }
 
     func candleLighting(_ place: Place, _ date: Date, minutesBeforeSunset: Int = 18) -> Date? {
-        return Zmanim.getCandleLightingTime(for: date, latitude: place.latitude, longitude: place.longitude,
+        return Zmanim.candleLighting(on: date, latitude: place.latitude, longitude: place.longitude,
                                             timeZone: place.timeZone, minutesBeforeSunset: minutesBeforeSunset)
     }
 
     func havdalah(_ place: Place, _ date: Date, _ opinion: HavdalahOpinion) -> Date? {
-        return Zmanim.getHavdalahTime(for: date, latitude: place.latitude, longitude: place.longitude,
+        return Zmanim.havdalah(on: date, latitude: place.latitude, longitude: place.longitude,
                                       timeZone: place.timeZone, opinion: opinion)
     }
 
@@ -157,7 +157,7 @@ struct ZmanimTests {
 
     // Expected: Zmanim.roundTime(z.beinHaShmashos()) from @hebcal/core
     func beinHaShmashos(_ place: Place, _ date: Date) -> Date? {
-        return Zmanim.getBeinHaShmashosTime(for: date, latitude: place.latitude, longitude: place.longitude,
+        return Zmanim.beinHashmashos(on: date, latitude: place.latitude, longitude: place.longitude,
                                             timeZone: place.timeZone)
     }
 
@@ -182,10 +182,10 @@ struct ZmanimTests {
 
     @Test func sunset_NotRounded() {
         // Sunset 16:29:20 EST (see candleLighting_NewYork)
-        let sunset = Zmanim.getSunset(for: date(2023, 12, 1, newYork), latitude: newYork.latitude,
+        let sunset = Zmanim.sunset(on: date(2023, 12, 1, newYork), latitude: newYork.latitude,
                                       longitude: newYork.longitude, timeZone: newYork.timeZone)
         assertTime(sunset, "2023-12-01T16:29:20-05:00")
-        #expect(Zmanim.getSunset(for: date(2023, 6, 1, alert), latitude: alert.latitude,
+        #expect(Zmanim.sunset(on: date(2023, 6, 1, alert), latitude: alert.latitude,
                                  longitude: alert.longitude, timeZone: alert.timeZone) == nil)
     }
 
