@@ -12,7 +12,7 @@ private enum YearType {
     case incomplete, regular, complete
 }
 
-public let parshiot = [
+private let parshaNames = [
     "Bereshit",
     "Noach",
     "Lech-Lecha",
@@ -177,21 +177,21 @@ private let Thu_long_leap = [
 
 private func getSedraArray(leap: Bool, rhDay: DayOfWeek, yearType: YearType, il: Bool) -> [Int] {
     switch (leap, rhDay, yearType) {
-    case (false, .SAT, .incomplete): return Sat_short
-    case (false, .SAT, .complete): return Sat_long
-    case (false, .MON, .incomplete): return Mon_short
-    case (false, .MON, .complete): return il ? Mon_short : Mon_long
-    case (false, .TUE, .regular): return il ? Mon_short : Mon_long
-    case (false, .THU, .regular): return il ? Thu_normal_Israel : Thu_normal
-    case (false, .THU, .complete): return Thu_long
+    case (false, .saturday, .incomplete): return Sat_short
+    case (false, .saturday, .complete): return Sat_long
+    case (false, .monday, .incomplete): return Mon_short
+    case (false, .monday, .complete): return il ? Mon_short : Mon_long
+    case (false, .tuesday, .regular): return il ? Mon_short : Mon_long
+    case (false, .thursday, .regular): return il ? Thu_normal_Israel : Thu_normal
+    case (false, .thursday, .complete): return Thu_long
 
-    case (true, .SAT, .incomplete): return Sat_short_leap
-    case (true, .SAT, .complete): return il ? Sat_short_leap : Sat_long_leap
-    case (true, .MON, .incomplete): return il ? Mon_short_leap_Israel : Mon_short_leap
-    case (true, .MON, .complete): return il ? Mon_long_leap_Israel : Mon_long_leap
-    case (true, .TUE, .regular): return il ? Mon_long_leap_Israel : Mon_long_leap
-    case (true, .THU, .incomplete): return Thu_short_leap
-    case (true, .THU, .complete): return Thu_long_leap
+    case (true, .saturday, .incomplete): return Sat_short_leap
+    case (true, .saturday, .complete): return il ? Sat_short_leap : Sat_long_leap
+    case (true, .monday, .incomplete): return il ? Mon_short_leap_Israel : Mon_short_leap
+    case (true, .monday, .complete): return il ? Mon_long_leap_Israel : Mon_long_leap
+    case (true, .tuesday, .regular): return il ? Mon_long_leap_Israel : Mon_long_leap
+    case (true, .thursday, .incomplete): return Thu_short_leap
+    case (true, .thursday, .complete): return Thu_long_leap
 
     default:
         // The 14 cases above are the only year types the calendar rules allow
@@ -200,65 +200,85 @@ private func getSedraArray(leap: Bool, rhDay: DayOfWeek, yearType: YearType, il:
 }
 
 /// The weekly Torah portions (parshiot) read on Saturdays of one Hebrew year.
-public final class Sedra: Sendable {
+public struct Sedra: Sendable {
+    /// The untranslated parsha names, in order from Bereshit (0) to
+    /// Vezot Haberakhah (53).
+    public static let parshiot: [String] = parshaNames
+
     let year: Int
-    let il: Bool
-    let firstSaturday: Int64
+    let inIsrael: Bool
+    let firstSaturday: Int32
     let theSedraArray: [Int]
 
-    /// The Torah reading schedule of the Hebrew `year`, for Israel (`il`) or the Diaspora.
-    public init(year: Int, il: Bool) {
+    /// The Torah reading schedule of the Hebrew `year`, for Israel or the Diaspora.
+    ///
+    /// - Precondition: `year` is in `1...HDate.maxYear`.
+    public init(year: Int, inIsrael: Bool) {
         self.year = year
-        self.il = il
-        let longC = longCheshvan(year: year)
-        let shortK = shortKislev(year: year)
+        self.inIsrael = inIsrael
+        let yearLength = HDate.daysInYear(year)
+        let longC = yearLength % 10 == 5   // HDate.longCheshvan(_:)
+        let shortK = yearLength % 10 == 3  // HDate.shortKislev(_:)
         let yearType: YearType = (longC && !shortK) ? .complete
             : (!longC && shortK) ? .incomplete
             : .regular
-        let rh = hebrew2abs(year: year, month: .TISHREI, day: 1)
+        let rh = hebrewToRataDie(year: year, month: .tishrei, day: 1)
         let rhDay = DayOfWeek(rawValue: dayOfWeekIndex(rh))!
-        firstSaturday = dayOnOrBefore(dayOfWeek: .SAT, absdate: rh + 6)
-        theSedraArray = getSedraArray(leap: isLeapYear(year: year), rhDay: rhDay, yearType: yearType, il: il)
+        firstSaturday = rataDieOnOrBefore(.saturday, rh + 6)
+        theSedraArray = getSedraArray(leap: HDate.isLeapYear(year), rhDay: rhDay, yearType: yearType,
+                                      il: inIsrael)
     }
 
-    /// The parsha read on the Saturday on or after `absdate`, translated to `lang`,
+    /// The parsha read on the Saturday on or after `hdate`, translated to `language`,
     /// e.g. "Vayakhel-Pekudei". Returns `nil` when a holiday's reading replaces it.
-    public func lookup(absdate: Int64, lang: TranslationLang) -> String? {
-        let saturday = dayOnOrBefore(dayOfWeek: .SAT, absdate: absdate + 6)
+    ///
+    /// `hdate` may be in another year; that year's schedule is then used.
+    ///
+    /// - Precondition: The following Saturday is not after 29 Elul ``HDate/maxYear``.
+    public func parsha(on hdate: HDate, language: TranslationLanguage = .en) -> String? {
+        return parsha(onRataDie: hdate.rataDieDay, language: language)
+    }
+
+    /// ``parsha(on:language:)`` for a Rata Die day number.
+    func parsha(onRataDie rataDie: Int32, language: TranslationLanguage) -> String? {
+        precondition(rataDie >= HDate.minRataDieDay, "Sedra: Rata Die day \(rataDie) is before 1 Tishrei 1")
+        precondition(rataDie <= HDate.maxRataDieDay,
+                     "Sedra: Rata Die day \(rataDie) is after 29 Elul \(HDate.maxYear)")
+        let saturday = rataDieOnOrBefore(.saturday, rataDie + 6)
         let weekNum = Int((saturday - firstSaturday) / 7)
-        if weekNum >= theSedraArray.count {
-            return Sedra(year: year + 1, il: il).lookup(absdate: absdate, lang: lang)
+        guard (0..<theSedraArray.count).contains(weekNum) else {
+            // Another year's reading: go straight to the year of that Saturday.
+            let otherYear = HDate(rataDieDay: saturday).year
+            guard otherYear != year else {
+                return nil  // unreachable: every Saturday of `year` is in theSedraArray
+            }
+            return Sedra(year: otherYear, inIsrael: inIsrael).parsha(onRataDie: rataDie, language: language)
         }
         let index = theSedraArray[weekNum]
         switch index {
         case -1:
             return nil
         case 0...:
-            return lookupTranslation(str: parshiot[index], lang: lang)
+            return lookupTranslation(parshaNames[index], language: language)
         default:
             // A doubled parsha: -n means parshiot n and n + 1
             let p1 = -index
-            return lookupTranslation(str: parshiot[p1], lang: lang) +
-                lookupTranslation(str: "-", lang: lang) +
-                lookupTranslation(str: parshiot[p1 + 1], lang: lang)
+            return lookupTranslation(parshaNames[p1], language: language) +
+                lookupTranslation("-", language: language) +
+                lookupTranslation(parshaNames[p1 + 1], language: language)
         }
     }
 
-    /// The parsha read on the Saturday on or after `hdate`. See `lookup(absdate:lang:)`.
-    public func lookup(hdate: HDate, lang: TranslationLang) -> String? {
-        return lookup(absdate: hdate.abs(), lang: lang)
-    }
-
-    /// The Saturday on which parsha number `parsha` (0 = Bereshit) is read this year,
-    /// or a doubled parsha given as `-n` (e.g. -21 for Vayakhel-Pekudei). Returns
-    /// `nil` if it isn't read on its own that year.
-    public func find(_ parsha: Int) -> HDate? {
+    /// The Saturday on which parsha number `parsha` (0 = Bereshit, an index into
+    /// ``parshiot``) is read this year, or a doubled parsha given as `-n` (e.g. -21
+    /// for Vayakhel-Pekudei). Returns `nil` if it isn't read on its own that year.
+    public func date(ofParsha parsha: Int) -> HDate? {
         if parsha > 53 || (parsha < 0 && !isValidDouble(parsha)) {
             return nil
         }
         guard let idx = theSedraArray.firstIndex(of: parsha) else {
             return nil
         }
-        return HDate(absdate: firstSaturday + Int64(idx * 7))
+        return HDate(rataDieDay: firstSaturday + Int32(idx * 7))
     }
 }

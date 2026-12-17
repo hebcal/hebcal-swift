@@ -5,7 +5,7 @@ import Testing
 /// Expected values for Omer days 1–49, generated from OmerEvent in @hebcal/core.
 /// `.heNikud` corresponds to the `he` locale there, and `.he` to `he-x-NoNikud`.
 enum OmerFixtures {
-    /// `render(lang: .en)`
+    /// `render(language: .en)`
     static let en: [String] = [
         "1st day of the Omer",
         "2nd day of the Omer",
@@ -57,7 +57,7 @@ enum OmerFixtures {
         "48th day of the Omer",
         "49th day of the Omer",
     ]
-    /// `render(lang: .heNikud)`
+    /// `render(language: .heNikud)`
     static let he: [String] = [
         "א׳ בָּעוֹמֶר",
         "ב׳ בָּעוֹמֶר",
@@ -109,7 +109,7 @@ enum OmerFixtures {
         "מ״ח בָּעוֹמֶר",
         "מ״ט בָּעוֹמֶר",
     ]
-    /// `render(lang: .he)`
+    /// `render(language: .he)`
     static let heNoNikud: [String] = [
         "א׳ בעומר",
         "ב׳ בעומר",
@@ -161,7 +161,7 @@ enum OmerFixtures {
         "מ״ח בעומר",
         "מ״ט בעומר",
     ]
-    /// `renderBrief(lang: .en)`
+    /// `renderBrief(language: .en)`
     static let brief: [String] = [
         "Omer day 1",
         "Omer day 2",
@@ -213,7 +213,7 @@ enum OmerFixtures {
         "Omer day 48",
         "Omer day 49",
     ]
-    /// `renderBrief(lang: .heNikud)`
+    /// `renderBrief(language: .heNikud)`
     static let briefHe: [String] = [
         "עוֹמֶר יוֹם 1",
         "עוֹמֶר יוֹם 2",
@@ -265,7 +265,7 @@ enum OmerFixtures {
         "עוֹמֶר יוֹם 48",
         "עוֹמֶר יוֹם 49",
     ]
-    /// `renderBrief(lang: .he)`
+    /// `renderBrief(language: .he)`
     static let briefHeNN: [String] = [
         "עומר יום 1",
         "עומר יום 2",
@@ -317,7 +317,7 @@ enum OmerFixtures {
         "עומר יום 48",
         "עומר יום 49",
     ]
-    /// `sefira(lang: .en)`
+    /// `sefira(language: .en)`
     static let sefEn: [String] = [
         "Lovingkindness within Lovingkindness",
         "Might within Lovingkindness",
@@ -369,7 +369,7 @@ enum OmerFixtures {
         "Foundation within Majesty",
         "Majesty within Majesty",
     ]
-    /// `sefira(lang: .he)`
+    /// `sefira(language: .he)`
     static let sefHe: [String] = [
         "חֶֽסֶד שֶׁבְּחֶֽסֶד",
         "גְּבוּרָה שֶׁבְּחֶֽסֶד",
@@ -421,7 +421,7 @@ enum OmerFixtures {
         "יְּסוֹד שֶׁבְּמַלְכוּת",
         "מַלְכוּת שֶׁבְּמַלְכוּת",
     ]
-    /// `sefira(lang: .translit)`
+    /// `sefira(language: .translit)`
     static let sefTr: [String] = [
         "Chesed sheb'Chesed",
         "Gevurah sheb'Chesed",
@@ -473,7 +473,7 @@ enum OmerFixtures {
         "Yesod sheb'Malkhut",
         "Malkhut sheb'Malkhut",
     ]
-    /// `getTodayIs(lang: .en)`
+    /// `getTodayIs(language: .en)`
     static let todayEn: [String] = [
         "Today is 1 day of the Omer",
         "Today is 2 days of the Omer",
@@ -525,7 +525,7 @@ enum OmerFixtures {
         "Today is 48 days, which are 6 weeks and 6 days of the Omer",
         "Today is 49 days, which are 7 weeks of the Omer",
     ]
-    /// `getTodayIs(lang: .heNikud)`
+    /// `getTodayIs(language: .heNikud)`
     static let todayHe: [String] = [
         "הַיּוֹם יוֹם אֶחָד לָעֽוֹמֶר",
         "הַיּוֹם שְׁנֵי יָמִים לָעֽוֹמֶר",
@@ -577,7 +577,7 @@ enum OmerFixtures {
         "הַיּוֹם שְׁמוֹנָה וְאַרְבָּעִים יוֹם, שֶׁהֵם שִׁשָּׁה שָׁבוּעוֹת וְשִׁשָּׁה יָמִים לָעֽוֹמֶר",
         "הַיּוֹם תִּשְׁעָה וְאַרְבָּעִים יוֹם, שֶׁהֵם שִׁבְעָה שָׁבוּעוֹת לָעֽוֹמֶר",
     ]
-    /// `getTodayIs(lang: .he)`
+    /// `getTodayIs(language: .he)`
     static let todayHeNN: [String] = [
         "היום יום אחד לעומר",
         "היום שני ימים לעומר",

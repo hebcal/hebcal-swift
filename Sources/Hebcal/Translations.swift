@@ -5,16 +5,14 @@
 
 import Foundation
 
-public enum TranslationLang: Int, CaseIterable, Codable, Sendable {
+public enum TranslationLanguage: Int, CaseIterable, Codable, Sendable {
     case en = 0, ashkenazi = 1, he = 2, heNikud = 3
 }
 
-public func lookupTranslation2(str: String) -> String {
-    return Bundle.main.localizedString(forKey: str, value: nil, table: nil)
-}
-
-public func lookupTranslation(str: String, lang: TranslationLang) -> String {
-    switch lang {
+/// `str`, an English holiday, month or parsha name, in `language`. Returns `str`
+/// itself (with typographic apostrophes in English) if there is no translation.
+public func lookupTranslation(_ str: String, language: TranslationLanguage) -> String {
+    switch language {
     case .en:
         return withTypographicApostrophes(str)
     case .ashkenazi:
@@ -411,12 +409,11 @@ private let parshaNikud = [
 
 extension HDate {
     /// This date as a string such as "29 Tevet 5771", or "כ״ט טבת תשע״א" for `.he`.
-    public func render(lang: TranslationLang?) -> String {
-        let language = lang ?? .en
-        let monthName = lookupTranslation(str: self.monthName(), lang: language)
+    public func render(language: TranslationLanguage = .en) -> String {
+        let monthName = lookupTranslation(self.monthName, language: language)
         if language == .he {
-            return "\(hebnumToString(number: dd)) \(monthName) \(hebnumToString(number: yy))"
+            return "\(hebrewNumeral(day)) \(monthName) \(hebrewNumeral(year))"
         }
-        return "\(dd) \(monthName) \(yy)"
+        return "\(day) \(monthName) \(year)"
     }
 }

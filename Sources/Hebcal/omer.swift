@@ -5,9 +5,9 @@
 
 import Foundation
 
-/// Language for ``OmerEvent/sefira(lang:)``: English, Hebrew with nikud, or
+/// Language for ``OmerEvent/sefira(language:)``: English, Hebrew with nikud, or
 /// Hebrew in Sephardic transliteration.
-public enum OmerLang: String, CaseIterable, Codable, Sendable {
+public enum OmerLanguage: String, CaseIterable, Codable, Sendable {
     case en, he, translit
 }
 
@@ -24,7 +24,7 @@ private struct SefirotConfig {
     let pfxWords: [String]?
 }
 
-private let sefirot: [OmerLang: SefirotConfig] = [
+private let sefirot: [OmerLanguage: SefirotConfig] = [
     .en: SefirotConfig(
         infix: "within ",
         infix26: "within ",
@@ -225,11 +225,11 @@ private let lamnatzeachLetters: [String] =
 /// and a word/acrostic from the Ana BeKoach prayer.
 ///
 /// ```swift
-/// let ev = OmerEvent(hdate: HDate(yy: 5784, mm: .NISAN, dd: 16), omerDay: 1)
-/// ev.render(lang: .en)          // "1st day of the Omer"
-/// ev.render(lang: .heNikud)     // "א׳ בָּעוֹמֶר"
-/// ev.sefira(lang: .translit)    // "Chesed sheb'Chesed"
-/// ev.getTodayIs(lang: .en)      // "Today is 1 day of the Omer"
+/// let ev = OmerEvent(hdate: HDate(year: 5784, month: .nisan, day: 16), omerDay: 1)
+/// ev.render(language: .en)          // "1st day of the Omer"
+/// ev.render(language: .heNikud)     // "א׳ בָּעוֹמֶר"
+/// ev.sefira(language: .translit)    // "Chesed sheb'Chesed"
+/// ev.todayIs(language: .en)       // "Today is 1 day of the Omer"
 /// ```
 public struct OmerEvent: Hashable, Sendable {
     /// Hebrew date this Omer day is counted on (the evening of).
@@ -237,7 +237,7 @@ public struct OmerEvent: Hashable, Sendable {
     /// Day of the Omer, 1 through 49.
     public let omer: Int
     private let weekNumber: Int
-    private let daysWithinWeeks: Int
+    private let dayWithinWeek: Int
 
     /// Creates an Omer event for a given day (1–49).
     ///
@@ -247,7 +247,7 @@ public struct OmerEvent: Hashable, Sendable {
         precondition((1...49).contains(omerDay), "Invalid Omer day \(omerDay)")
         self.hdate = hdate
         self.omer = omerDay
-        (self.weekNumber, self.daysWithinWeeks) = weeksAndDays(omerDay)
+        (self.weekNumber, self.dayWithinWeek) = weeksAndDays(omerDay)
     }
 
     /// Creates an Omer event, throwing ``OmerError/dayOutOfRange`` if `omerDay`
@@ -261,7 +261,7 @@ public struct OmerEvent: Hashable, Sendable {
 
     /// The Omer event for `hdate`, or nil if it is not between 16 Nisan and 5 Sivan.
     public init?(hdate: HDate) {
-        let omerDay = Int(hdate.abs() - hebrew2abs(year: hdate.yy, month: .NISAN, day: 15))
+        let omerDay = Int(hdate.rataDieDay - hebrewToRataDie(year: hdate.year, month: .nisan, day: 15))
         guard (1...49).contains(omerDay) else {
             return nil
         }
@@ -271,12 +271,8 @@ public struct OmerEvent: Hashable, Sendable {
     /// Untranslated description, e.g. "Omer 22".
     public var desc: String { "Omer \(omer)" }
 
-    public var flags: HolidayFlags { .OMER_COUNT }
+    public var flags: HolidayFlags { .omerCount }
 
-    /// This event as an ``HEvent``, for merging with holiday lists.
-    public func toHEvent() -> HEvent {
-        return HEvent(hdate: hdate, desc: desc, flags: flags, emoji: getEmoji())
-    }
 
     /// The Sefirah pairing associated with this Omer day — one of the seven
     /// lower Sefirot within another, calculated as `day-within-week` of
@@ -284,30 +280,30 @@ public struct OmerEvent: Hashable, Sendable {
     ///  * חֶֽסֶד שֶׁבִּגְבוּרָה
     ///  * Chesed shebiGevurah
     ///  * Lovingkindness within Might
-    public func sefira(lang: OmerLang = .en) -> String {
-        let config = sefirot[lang]!
+    public func sefira(language: OmerLanguage = .en) -> String {
+        let config = sefirot[language]!
         let week = config.pfxWords?[weekNumber] ?? config.words[weekNumber]
-        let dayWithinWeek = config.words[daysWithinWeeks]
+        let dayWithinWeek = config.words[self.dayWithinWeek]
         let infix = config.pfxWords != nil ? ""
             : (weekNumber == 2 || weekNumber == 6) ? config.infix26 : config.infix
         return normalize(dayWithinWeek + " " + infix + week)
     }
 
     /// e.g. "22nd day of the Omer", or "כ״ב בעומר" for `.he`.
-    public func render(lang: TranslationLang?) -> String {
-        switch lang ?? .en {
+    public func render(language: TranslationLanguage = .en) -> String {
+        switch language {
         case .en, .ashkenazi:
             return enOrdinal(omer) + " day of the Omer"
         case .he:
-            return hebnumToString(number: omer) + " בעומר"
+            return hebrewNumeral(omer) + " בעומר"
         case .heNikud:
-            return hebnumToString(number: omer) + " בָּעוֹמֶר"
+            return hebrewNumeral(omer) + " בָּעוֹמֶר"
         }
     }
 
     /// e.g. "Omer day 22", without an ordinal number.
-    public func renderBrief(lang: TranslationLang?) -> String {
-        switch lang ?? .en {
+    public func renderBrief(language: TranslationLanguage = .en) -> String {
+        switch language {
         case .en, .ashkenazi:
             return "Omer day \(omer)"
         case .he:
@@ -319,7 +315,7 @@ public struct OmerEvent: Hashable, Sendable {
 
     /// A circled number from the Unicode “Enclosed Alphanumerics” and
     /// “Enclosed CJK Letters and Months” blocks, `①` through `㊾`.
-    public func getEmoji() -> String {
+    public var emoji: String {
         let codePoint: Int
         if omer <= 20 {
             codePoint = 9312 + omer - 1
@@ -335,22 +331,22 @@ public struct OmerEvent: Hashable, Sendable {
 
     /// Number of *completed* weeks of the Omer. On day 7 this returns `1`; on
     /// day 8 it also returns `1`, because the second week is still in progress.
-    /// Pair with ``getDaysWithinWeeks()`` to render "N weeks and M days".
-    public func getWeeks() -> Int {
-        return daysWithinWeeks == 7 ? weekNumber : weekNumber - 1
+    /// Pair with ``daysWithinWeeks`` to render "N weeks and M days".
+    public var weeks: Int {
+        return dayWithinWeek == 7 ? weekNumber : weekNumber - 1
     }
 
     /// Day within the current week, from `1` through `7`.
-    public func getDaysWithinWeeks() -> Int {
-        return daysWithinWeeks
+    public var daysWithinWeeks: Int {
+        return dayWithinWeek
     }
 
     /// A sentence with that evening's omer count, e.g. for day 10
     /// "Today is 10 days, which are 1 week and 3 days of the Omer", or
     /// "הַיּוֹם עֲשָׂרָה יָמִים, שֶׁהֵם שָׁבֽוּעַ אֶחָד וּשְׁלוֹשָׁה יָמִים לָעֽוֹמֶר" for `.heNikud`.
     /// `.he` gives the Hebrew without nikud.
-    public func getTodayIs(lang: TranslationLang?) -> String {
-        switch lang ?? .en {
+    public func todayIs(language: TranslationLanguage = .en) -> String {
+        switch language {
         case .en, .ashkenazi:
             return omerTodayIsEn(omer)
         case .he:
@@ -361,8 +357,8 @@ public struct OmerEvent: Hashable, Sendable {
     }
 
     /// Link to this day's page on hebcal.com, or nil for years outside 5000–6759.
-    public func url() -> URL? {
-        let year = hdate.yy
+    public var url: URL? {
+        let year = hdate.year
         if year < 5000 || year > 6759 {
             return nil
         }
@@ -373,7 +369,7 @@ public struct OmerEvent: Hashable, Sendable {
     /// Psalm 67 contains 49 words (excluding its opening verse), one for each
     /// day of the Omer. The words are taken from verses 2–8, split on spaces
     /// and maqaf (־). Day 1 is אֱלֹהִים and day 49 is אָרֶץ.
-    public func getLamnatzeachWord() -> String {
+    public var lamnatzeachWord: String {
         return lamnatzeach[omer - 1]
     }
 
@@ -381,7 +377,7 @@ public struct OmerEvent: Hashable, Sendable {
     /// (יִשְׂמְחוּ וִירַנְּנוּ לְאֻמִּים…) contains exactly 49 letters, one for
     /// each day of the Omer, and is used as a Kabbalistic meditation during the
     /// counting. Day 1 is י and day 49 is ה.
-    public func getLamnatzeachLetter() -> String {
+    public var lamnatzeachLetter: String {
         return lamnatzeachLetters[omer - 1]
     }
 
@@ -392,7 +388,14 @@ public struct OmerEvent: Hashable, Sendable {
     /// for that verse (e.g. `אב״ג ית״ץ` for verse 1). Together the 49 entries
     /// align with the 49 days of the Omer. Day 1 is אָנָּא and day 49 is
     /// `שק״ו צי״ת`.
-    public func getAnaBekoachWord() -> String {
+    public var anaBekoachWord: String {
         return anaBekoach[omer - 1]
+    }
+}
+
+extension HEvent {
+    /// The Omer day as an event, for merging with holiday lists.
+    public init(_ omer: OmerEvent) {
+        self.init(hdate: omer.hdate, desc: omer.desc, flags: omer.flags, emoji: omer.emoji)
     }
 }

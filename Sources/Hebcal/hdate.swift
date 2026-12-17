@@ -8,332 +8,421 @@
 import Foundation
 
 public enum HebrewMonth: Int, CaseIterable, Codable, Sendable {
-    case NISAN = 1, IYYAR, SIVAN, TAMUZ, AV, ELUL,
-         TISHREI, CHESHVAN, KISLEV, TEVET, SHVAT, ADAR_I, ADAR_II
+    case nisan = 1, iyyar, sivan, tamuz, av, elul,
+         tishrei, cheshvan, kislev, tevet, shvat, adarI, adarII
 }
 
 public enum DayOfWeek: Int, CaseIterable, Codable, Sendable {
-    case SUN = 0, MON, TUE, WED, THU, FRI, SAT
+    case sunday = 0, monday, tuesday, wednesday, thursday, friday, saturday
 }
 
-/// Absolute (R.D.) day number of the day before 1 Tishrei 1.
-private let epoch: Int64 = -1373428
+/// Rata Die (R.D.) day number of the day before 1 Tishrei 1.
+private let epoch: Int32 = BenJoffeHebrew.epoch
 
-/// `absdate` modulo 7 in the range 0...6 (Swift's `%` is negative for negative
-/// `absdate`), which is the day of the week with 0 = Sunday.
-func dayOfWeekIndex(_ absdate: Int64) -> Int {
-    let r = Int(absdate % 7)
+/// `rataDie` modulo 7 in the range 0...6 (Swift's `%` is negative for negative
+/// `rataDie`), which is the day of the week with 0 = Sunday.
+func dayOfWeekIndex(_ rataDie: Int32) -> Int {
+    let r = Int(rataDie % 7)
     return r < 0 ? r + 7 : r
 }
 
 public enum HDateError: Error, Equatable, Sendable {
     /// The date is before 1 Tishrei 1, the first day of the Hebrew calendar.
     case beforeFirstHebrewDate
+    /// The date is after 29 Elul ``HDate/maxYear`` (65535, the largest year
+    /// stored in 16 bits).
+    case afterLastHebrewDate
     /// The day is not between 1 and the number of days in the month.
     case dayOutOfRange
 }
 
-/// Whether the Hebrew `year` is a leap year (has 13 months).
-public func isLeapYear(year: Int) -> Bool {
-    return (1 + year * 7) % 19 < 7
-}
-
-/// Number of months in the Hebrew `year`: 12, or 13 in a leap year.
-public func monthsInYear(year: Int) -> Int {
-    return isLeapYear(year: year) ? 13 : 12
+/// Traps unless `year` is in `1...maxYear`: dates outside the supported range
+/// are programmer errors. Use the `validating` initializers of ``HDate`` to get
+/// an ``HDateError`` for untrusted input instead.
+@inline(__always)
+private func checkYear(_ year: Int, maxYear: Int = HDate.maxYear, function: StaticString = #function) {
+    precondition(year >= 1, "\(function): Hebrew year \(year) is before 1 Tishrei 1")
+    precondition(year <= maxYear, "\(function): Hebrew year \(year) is after 29 Elul \(HDate.maxYear)")
 }
 
 /// Days from the Sunday before the start of the Hebrew calendar to the mean
 /// conjunction of Tishrei in the Hebrew `year`, after applying the postponements
-/// (dechiyot).
+/// (dechiyot). Equivalently, the number of days from the day before 1 Tishrei 1
+/// to 1 Tishrei of `year`.
 ///
-/// Not cached: the calculation is ~20 integer operations (~9 ns), cheaper than
-/// any thread-safe cache would be. (A former `[Int: Int64]` dictionary cache was
-/// mutated without synchronization and crashed when HDates were created on
+/// Not cached: the calculation is a handful of 32-bit integer operations, cheaper
+/// than any thread-safe cache would be. (A former `[Int: Int64]` dictionary cache
+/// was mutated without synchronization and crashed when HDates were created on
 /// several threads at once.)
-func elapsedDays(year: Int) -> Int64 {
-    let prevYear = year - 1
-
-    let mElapsed = Int64(
-        235 * (prevYear / 19) +             // months in complete 19-year cycles
-        12 * (prevYear % 19) +              // regular months in this cycle
-        ((prevYear % 19) * 7 + 1) / 19)     // leap months in this cycle
-
-    let pElapsed = 204 + 793 * (mElapsed % 1080)
-    let hElapsed = 5 + 12 * mElapsed + 793 * (mElapsed / 1080) + pElapsed / 1080
-    let parts = (pElapsed % 1080) + 1080 * (hElapsed % 24)
-    let day = 1 + 29 * mElapsed + hElapsed / 24
-
-    var altDay = day
-    if parts >= 19440 ||
-        (day % 7 == 2 && parts >= 9924 && !isLeapYear(year: year)) ||
-        (day % 7 == 1 && parts >= 16789 && isLeapYear(year: prevYear)) {
-        altDay += 1
-    }
-
-    // Lo ADU Rosh: Rosh Hashana never falls on Sunday, Wednesday or Friday
-    switch altDay % 7 {
-    case 0, 3, 5: return altDay + 1
-    default: return altDay
-    }
+///
+/// - Precondition: `year` is in `1...HDate.maxYear + 1`.
+func elapsedDays(year: Int) -> Int32 {
+    checkYear(year, maxYear: HDate.maxYear + 1)
+    return BenJoffeHebrew.yearToRd(Int32(truncatingIfNeeded: year))
 }
 
-/// Number of days in the Hebrew `year`.
-public func daysInYear(year: Int) -> Int {
-    return Int(elapsedDays(year: year + 1) - elapsedDays(year: year))
+/// Converts a Hebrew date to a Rata Die day number. `day` may be outside the
+/// month; it then counts forward or back from day 1. Adar II in a non-leap year
+/// is the month after Adar (Nisan).
+///
+/// - Precondition: `year` is in `1...HDate.maxYear` and the result is in
+///   ``HDate/minRataDieDay``...``HDate/maxRataDieDay``.
+func hebrewToRataDie(year: Int, month: HebrewMonth, day: Int) -> Int32 {
+    checkYear(year)
+    // HebrewMonth numbers Nisan = 1; BenJoffeHebrew numbers Tishrei = 1.
+    let raw = month.rawValue
+    let civil = raw >= HebrewMonth.tishrei.rawValue
+        ? raw - 6
+        : raw + (HDate.isLeapYear(year) ? 7 : 6)
+    let firstOfMonth = BenJoffeHebrew.toRd(Int32(truncatingIfNeeded: year),
+                                          UInt32(truncatingIfNeeded: civil), 1)
+    // `day` is added in 64 bits with overflow checking so that no `day` overflows.
+    let (sum, overflow) = (Int64(firstOfMonth) - 1).addingReportingOverflow(Int64(day))
+    precondition(overflow ? day > 0 : sum >= Int64(HDate.minRataDieDay),
+                 "hebrewToRataDie: \(day) \(month) \(year) is before 1 Tishrei 1")
+    precondition(!overflow && sum <= Int64(HDate.maxRataDieDay),
+                 "hebrewToRataDie: \(day) \(month) \(year) is after 29 Elul \(HDate.maxYear)")
+    return Int32(truncatingIfNeeded: sum)
 }
 
-/// Whether Cheshvan has 30 days in the Hebrew `year`.
-public func longCheshvan(year: Int) -> Bool {
-    return daysInYear(year: year) % 10 == 5
-}
-
-/// Whether Kislev has 29 days in the Hebrew `year`.
-public func shortKislev(year: Int) -> Bool {
-    return daysInYear(year: year) % 10 == 3
-}
-
-/// Number of days (29 or 30) in the Hebrew `month` of `year`.
-public func daysInMonth(month: HebrewMonth, year: Int) -> Int {
-    switch month {
-    case .IYYAR, .TAMUZ, .ELUL, .TEVET, .ADAR_II:
-        return 29
-    case .ADAR_I:
-        return isLeapYear(year: year) ? 30 : 29
-    case .CHESHVAN:
-        return longCheshvan(year: year) ? 30 : 29
-    case .KISLEV:
-        return shortKislev(year: year) ? 29 : 30
-    default:
-        return 30
-    }
-}
-
-/// Converts a Hebrew date to an absolute (R.D.) day number.
-public func hebrew2abs(year: Int, month: HebrewMonth, day: Int) -> Int64 {
-    func days<R: Sequence<Int>>(inMonths months: R) -> Int {
-        return months.reduce(0) { $0 + daysInMonth(month: HebrewMonth(rawValue: $1)!, year: year) }
-    }
-    let tishrei = HebrewMonth.TISHREI.rawValue
-    // The year starts in Tishrei, so Nisan through Elul come after Adar.
-    let daysBefore = month.rawValue < tishrei
-        ? days(inMonths: tishrei...monthsInYear(year: year)) + days(inMonths: HebrewMonth.NISAN.rawValue..<month.rawValue)
-        : days(inMonths: tishrei..<month.rawValue)
-    return newYear(year: year) + Int64(daysBefore + day - 1)
-}
-
-/// Absolute (R.D.) day number of 1 Tishrei of the Hebrew `year`.
-func newYear(year: Int) -> Int64 {
+/// Rata Die day number of 1 Tishrei of the Hebrew `year`.
+func newYear(year: Int) -> Int32 {
     return epoch + elapsedDays(year: year)
 }
 
-/// A date in the Hebrew calendar, on or after 1 Tishrei 1 (``HDate/minAbsDate``).
+/// The Rata Die day number of the `dayOfWeek` on or before `rataDie`.
 ///
-/// Immutable, so instances can be shared freely across threads.
-public final class HDate: Comparable, Hashable, Codable, Identifiable, Sendable {
-    /// Absolute (R.D.) day number of 1 Tishrei 1, the earliest supported date
-    /// (Monday, 7 October 3761 BCE in the proleptic Julian calendar).
-    public static let minAbsDate: Int64 = epoch + 1
+/// Applying this to `rataDie + 6` gives the `dayOfWeek` on or after `rataDie`;
+/// `rataDie + 3` gives the nearest; `rataDie - 1` the previous; and
+/// `rataDie + 7` the following.
+///
+/// Works in 64 bits, so no `rataDie` can overflow; only within 6 days of
+/// `Int32.min`, where the true answer is not representable, does the result wrap.
+func rataDieOnOrBefore(_ dayOfWeek: DayOfWeek, _ rataDie: Int32) -> Int32 {
+    let days = Int64(rataDie)
+    let sinceDayOfWeek = ((days - Int64(dayOfWeek.rawValue)) % 7 + 7) % 7
+    return Int32(truncatingIfNeeded: days - sinceDayOfWeek)
+}
 
-    public let yy: Int
-    public let mm: HebrewMonth
-    public let dd: Int
-    private let absdate: Int64
+/// A date in the Hebrew calendar, from 1 Tishrei 1 (``HDate/minRataDieDay``) through
+/// 29 Elul ``HDate/maxYear`` (``HDate/maxRataDieDay``).
+///
+/// The plain initializers treat an invalid date as a programmer error and trap;
+/// ``init(validatingYear:month:day:)`` and ``init(validatingRataDieDay:)`` throw an
+/// ``HDateError`` instead, for untrusted input.
+///
+/// A value type: 8 bytes stored inline, with no heap allocation or reference
+/// counting. Two `HDate`s for the same day are equal and share an ``id``.
+///
+/// `HDate` is `Strideable`, so ranges and strides of dates work directly:
+///
+/// ```swift
+/// for hd in start...end { ... }
+/// for shabbat in stride(from: first, through: last, by: 7) { ... }
+/// ```
+public struct HDate: Comparable, Hashable, Codable, Identifiable, Sendable {
+    /// Rata Die day number of 1 Tishrei 1, the earliest supported date
+    /// (Monday, 7 October 3761 BCE in the proleptic Julian calendar).
+    public static let minRataDieDay: Int32 = epoch + 1
+
+    /// The last supported Hebrew year, the largest that fits in the 16 bits
+    /// used to store it (about 61,775 CE).
+    public static let maxYear: Int = Int(UInt16.max)
+
+    /// Rata Die day number of 29 Elul ``maxYear``, the latest supported date.
+    public static let maxRataDieDay: Int32 = 22_563_009
+
+    // Stored compactly, and declared in this order so they pack into 8 bytes.
+    private let rd: Int32
+    private let storedYear: UInt16
+    /// The Hebrew month. Adar in a non-leap year is ``HebrewMonth/adarI``.
+    public let month: HebrewMonth
+    private let storedDay: UInt8
+
+    /// The Hebrew year, e.g. 5785.
+    public var year: Int { Int(storedYear) }
+    /// The day of the month, 1...30.
+    public var day: Int { Int(storedDay) }
+
+    /// The Rata Die (R.D.) day number: days since 31 December 1 BCE in the
+    /// proleptic Gregorian calendar, so 1 January 1 CE is day 1.
+    public var rataDieDay: Int32 { rd }
+
+    /// The Rata Die day number, so equal dates have the same identity.
+    public var id: Int32 { rd }
 
     /// Creates a Hebrew date. Adar II in a non-leap year is treated as Adar.
     ///
-    /// - Precondition: The date is on or after 1 Tishrei 1. Use
-    ///   ``init(validatingYY:mm:dd:)`` to get an error instead.
-    public init(yy: Int, mm: HebrewMonth, dd: Int) {
-        let month = (mm == .ADAR_II && !isLeapYear(year: yy)) ? HebrewMonth.ADAR_I : mm
-        let absdate = hebrew2abs(year: yy, month: month, day: dd)
-        precondition(yy >= 1 && absdate >= HDate.minAbsDate, "HDate before 1 Tishrei 1: \(dd) \(month) \(yy)")
-        self.yy = yy
-        self.mm = month
-        self.dd = dd
-        self.absdate = absdate
+    /// - Precondition: `year` is in `1...HDate.maxYear` and `day` is a day of the
+    ///   month. Use ``init(validatingYear:month:day:)`` to get an error instead.
+    public init(year: Int, month: HebrewMonth, day: Int) {
+        let month = (month == .adarII && !HDate.isLeapYear(year)) ? HebrewMonth.adarI : month
+        precondition(day >= 1 && day <= HDate.daysInMonth(month, year: year),
+                     "HDate: day \(day) is not in \(month) \(year)")
+        self.rd = hebrewToRataDie(year: year, month: month, day: day)
+        self.storedYear = UInt16(truncatingIfNeeded: year)
+        self.month = month
+        self.storedDay = UInt8(truncatingIfNeeded: day)
     }
 
-    /// Creates a Hebrew date, checking that it is on or after 1 Tishrei 1 and that
-    /// `dd` is a day of the month. Adar II in a non-leap year is treated as Adar.
-    public convenience init(validatingYY yy: Int, mm: HebrewMonth, dd: Int) throws {
-        guard yy >= 1 else {
-            throw HDateError.beforeFirstHebrewDate
+    /// Creates a Hebrew date, checking that `year` is in `1...HDate.maxYear` and
+    /// that `day` is a day of the month. Adar II in a non-leap year is treated as Adar.
+    public init(validatingYear year: Int, month: HebrewMonth, day: Int) throws(HDateError) {
+        guard year >= 1 else {
+            throw .beforeFirstHebrewDate
         }
-        let month = (mm == .ADAR_II && !isLeapYear(year: yy)) ? HebrewMonth.ADAR_I : mm
-        guard (1...daysInMonth(month: month, year: yy)).contains(dd) else {
-            throw HDateError.dayOutOfRange
+        guard year <= HDate.maxYear else {
+            throw .afterLastHebrewDate
         }
-        self.init(yy: yy, mm: month, dd: dd)
+        let month = (month == .adarII && !HDate.isLeapYear(year)) ? HebrewMonth.adarI : month
+        guard day >= 1 && day <= HDate.daysInMonth(month, year: year) else {
+            throw .dayOutOfRange
+        }
+        self.init(year: year, month: month, day: day)
     }
 
     /// The Hebrew date of the Gregorian day `date` falls on in `calendar`.
     ///
-    /// - Precondition: The date is on or after 1 Tishrei 1.
-    public convenience init(date: Date, calendar: Calendar) {
-        self.init(absdate: greg2abs(date: date, calendar: calendar))
+    /// - Precondition: The date is in ``minRataDieDay``...``maxRataDieDay``.
+    public init(date: Date, calendar: Calendar = .current) {
+        self.init(rataDieDay: gregorianToRataDie(date: date, calendar: calendar))
     }
 
-    /// The Hebrew date of the absolute (R.D.) day number `absdate`, checking that
-    /// it is on or after 1 Tishrei 1 (``minAbsDate``).
-    public convenience init(validatingAbsdate absdate: Int64) throws {
-        guard absdate >= HDate.minAbsDate else {
-            throw HDateError.beforeFirstHebrewDate
+    /// The Hebrew date of the Rata Die day number `rataDieDay`, checking that it
+    /// is in ``minRataDieDay``...``maxRataDieDay``. Takes an `Int64` so that any
+    /// value can be checked.
+    public init(validatingRataDieDay rataDieDay: Int64) throws(HDateError) {
+        guard rataDieDay >= Int64(HDate.minRataDieDay) else {
+            throw .beforeFirstHebrewDate
         }
-        self.init(absdate: absdate)
+        guard rataDieDay <= Int64(HDate.maxRataDieDay) else {
+            throw .afterLastHebrewDate
+        }
+        self.init(rataDieDay: Int32(truncatingIfNeeded: rataDieDay))
     }
 
-    /// The Hebrew date of the absolute (R.D.) day number `absdate`.
+    /// The Hebrew date of the Rata Die day number `rataDieDay`.
     ///
-    /// - Precondition: `absdate >= HDate.minAbsDate` (1 Tishrei 1). Use
-    ///   ``init(validatingAbsdate:)`` to get an error instead.
-    public init(absdate: Int64) {
-        precondition(absdate >= HDate.minAbsDate, "HDate before 1 Tishrei 1: absdate \(absdate)")
-        var year = Int(Double(absdate - epoch) / 365.24682220597794)
-        while newYear(year: year) <= absdate {
-            year += 1
+    /// - Precondition: `rataDieDay` is in ``minRataDieDay``...``maxRataDieDay``.
+    ///   Use ``init(validatingRataDieDay:)`` to get an error instead.
+    public init(rataDieDay: Int32) {
+        precondition(rataDieDay >= HDate.minRataDieDay,
+                     "HDate: Rata Die day \(rataDieDay) is before 1 Tishrei 1")
+        precondition(rataDieDay <= HDate.maxRataDieDay,
+                     "HDate: Rata Die day \(rataDieDay) is after 29 Elul \(HDate.maxYear)")
+        let (year, len, doy) = BenJoffeHebrew.rdToYearLenDoy(rataDieDay)
+        let (civil, day) = BenJoffeHebrew.monthDay(doy: doy, len: len)
+        // Civil Tishrei = 1 ... Adar (I) = 6, then in a leap year Adar II = 7.
+        let month: HebrewMonth
+        switch civil {
+        case 1...5: month = HebrewMonth(rawValue: Int(civil) + 6) ?? .tishrei
+        case 6: month = .adarI
+        case 7 where len > 355: month = .adarII
+        default: month = HebrewMonth(rawValue: Int(civil) - (len > 355 ? 7 : 6)) ?? .elul
         }
-        year -= 1
-        var month: HebrewMonth = absdate < hebrew2abs(year: year, month: .NISAN, day: 1) ? .TISHREI : .NISAN
-        while absdate > hebrew2abs(year: year, month: month, day: daysInMonth(month: month, year: year)) {
-            month = HebrewMonth(rawValue: month.rawValue + 1)!
-        }
-        self.yy = year
-        self.mm = month
-        self.dd = Int(1 + absdate - hebrew2abs(year: year, month: month, day: 1))
-        self.absdate = absdate
+        self.rd = rataDieDay
+        self.storedYear = UInt16(truncatingIfNeeded: year)
+        self.month = month
+        self.storedDay = UInt8(truncatingIfNeeded: day)
     }
 
     // MARK: Comparable, Hashable
 
     public static func < (lhs: HDate, rhs: HDate) -> Bool {
-        return lhs.absdate < rhs.absdate
+        return lhs.rd < rhs.rd
     }
 
     public static func == (lhs: HDate, rhs: HDate) -> Bool {
-        return lhs.yy == rhs.yy && lhs.mm == rhs.mm && lhs.dd == rhs.dd
+        return lhs.rd == rhs.rd
     }
 
     public func hash(into hasher: inout Hasher) {
-        hasher.combine(yy)
-        hasher.combine(mm)
-        hasher.combine(dd)
+        hasher.combine(rd)
     }
 
     // MARK: Codable
 
+    // The JSON keys are unchanged from earlier versions of this library.
     private enum CodingKeys: String, CodingKey {
-        case yy, mm, dd, absdate
+        case year = "yy", month = "mm", day = "dd", rataDieDay = "absdate"
     }
 
     /// Decodes `yy`, `mm` and `dd`. Any encoded `absdate` is ignored and recomputed.
-    /// Throws `DecodingError.dataCorrupted` for a date before 1 Tishrei 1.
-    public convenience init(from decoder: Decoder) throws {
+    /// Throws `DecodingError.dataCorrupted` for a date that
+    /// ``init(validatingYear:month:day:)`` rejects.
+    public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let yy = try container.decode(Int.self, forKey: .yy)
-        let mm = try container.decode(HebrewMonth.self, forKey: .mm)
-        let dd = try container.decode(Int.self, forKey: .dd)
-        guard yy >= 1 && hebrew2abs(year: yy, month: mm, day: dd) >= HDate.minAbsDate else {
-            throw DecodingError.dataCorruptedError(forKey: .yy, in: container,
-                                                   debugDescription: "HDate before 1 Tishrei 1: \(dd) \(mm) \(yy)")
+        let year = try container.decode(Int.self, forKey: .year)
+        let month = try container.decode(HebrewMonth.self, forKey: .month)
+        let day = try container.decode(Int.self, forKey: .day)
+        do {
+            try self.init(validatingYear: year, month: month, day: day)
+        } catch {
+            throw DecodingError.dataCorruptedError(
+                forKey: .year, in: container,
+                debugDescription: "Invalid HDate \(day) \(month) \(year): \(error)")
         }
-        self.init(yy: yy, mm: mm, dd: dd)
     }
 
     /// Encodes `absdate` too, so payloads stay readable by older versions of this library.
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(yy, forKey: .yy)
-        try container.encode(mm, forKey: .mm)
-        try container.encode(dd, forKey: .dd)
-        try container.encode(absdate, forKey: .absdate)
+        try container.encode(year, forKey: .year)
+        try container.encode(month, forKey: .month)
+        try container.encode(day, forKey: .day)
+        try container.encode(rd, forKey: .rataDieDay)
     }
 
     // MARK: Conversions
 
-    /// The absolute (R.D.) day number of this date.
-    public func abs() -> Int64 {
-        return absdate
-    }
-
-    /// This date as a `Date` at midnight in the current calendar.
-    public func greg() -> Date {
-        return abs2greg(absdate: absdate, calendar: .current)
+    /// This date as a `Date` at midnight in `calendar`.
+    public func date(in calendar: Calendar = .current) -> Date {
+        return rataDieToGregorian(rd, calendar: calendar)
     }
 
     /// The day of the week of this date.
-    public func dow() -> DayOfWeek {
-        return DayOfWeek(rawValue: dayOfWeekIndex(absdate))!
+    public var dayOfWeek: DayOfWeek {
+        return DayOfWeek(rawValue: dayOfWeekIndex(rd))!
     }
 
     // MARK: Navigation
+    //
+    // Each traps if the result would be outside ``minRataDieDay``...``maxRataDieDay``.
 
     /// The next Hebrew date.
     public func next() -> HDate {
-        return HDate(absdate: absdate + 1)
+        return HDate(rataDieDay: rd + 1)
     }
 
     /// The previous Hebrew date.
-    public func prev() -> HDate {
-        return HDate(absdate: absdate - 1)
+    public func previous() -> HDate {
+        return HDate(rataDieDay: rd - 1)
     }
 
     /// The `dayOfWeek` strictly before this date.
     public func before(dayOfWeek: DayOfWeek) -> HDate {
-        return HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate - 1))
+        return HDate(rataDieDay: rataDieOnOrBefore(dayOfWeek, rd - 1))
     }
 
     /// The `dayOfWeek` on or before this date.
     public func onOrBefore(dayOfWeek: DayOfWeek) -> HDate {
-        return HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate))
+        return HDate(rataDieDay: rataDieOnOrBefore(dayOfWeek, rd))
     }
 
     /// The `dayOfWeek` nearest to this date.
     public func nearest(dayOfWeek: DayOfWeek) -> HDate {
-        return HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate + 3))
+        return HDate(rataDieDay: rataDieOnOrBefore(dayOfWeek, rd + 3))
     }
 
     /// The `dayOfWeek` on or after this date.
     public func onOrAfter(dayOfWeek: DayOfWeek) -> HDate {
-        return HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate + 6))
+        return HDate(rataDieDay: rataDieOnOrBefore(dayOfWeek, rd + 6))
     }
 
     /// The `dayOfWeek` strictly after this date.
     public func after(dayOfWeek: DayOfWeek) -> HDate {
-        return HDate(absdate: dayOnOrBefore(dayOfWeek: dayOfWeek, absdate: absdate + 7))
+        return HDate(rataDieDay: rataDieOnOrBefore(dayOfWeek, rd + 7))
     }
 
     /// The untranslated month name, e.g. "Sh'vat" or "Adar I".
-    public func monthName() -> String {
-        switch mm {
-        case .NISAN: return "Nisan"
-        case .IYYAR: return "Iyyar"
-        case .SIVAN: return "Sivan"
-        case .TAMUZ: return "Tamuz"
-        case .AV: return "Av"
-        case .ELUL: return "Elul"
-        case .TISHREI: return "Tishrei"
-        case .CHESHVAN: return "Cheshvan"
-        case .KISLEV: return "Kislev"
-        case .TEVET: return "Tevet"
-        case .SHVAT: return "Sh'vat"
-        case .ADAR_I: return isLeapYear(year: yy) ? "Adar I" : "Adar"
-        case .ADAR_II: return "Adar II"
+    public var monthName: String {
+        switch month {
+        case .nisan: return "Nisan"
+        case .iyyar: return "Iyyar"
+        case .sivan: return "Sivan"
+        case .tamuz: return "Tamuz"
+        case .av: return "Av"
+        case .elul: return "Elul"
+        case .tishrei: return "Tishrei"
+        case .cheshvan: return "Cheshvan"
+        case .kislev: return "Kislev"
+        case .tevet: return "Tevet"
+        case .shvat: return "Sh'vat"
+        case .adarI: return HDate.isLeapYear(year) ? "Adar I" : "Adar"
+        case .adarII: return "Adar II"
         }
     }
 }
 
-/// The absolute day number of the `dayOfWeek` on or before `absdate`.
-///
-/// Applying this to `absdate + 6` gives the `dayOfWeek` on or after `absdate`;
-/// `absdate + 3` gives the nearest; `absdate - 1` the previous; and
-/// `absdate + 7` the following.
-public func dayOnOrBefore(dayOfWeek: DayOfWeek, absdate: Int64) -> Int64 {
-    return absdate - Int64(dayOfWeekIndex(absdate - Int64(dayOfWeek.rawValue)))
+// MARK: Strideable
+
+extension HDate: Strideable {
+    /// The number of days from this date to `other`.
+    public func distance(to other: HDate) -> Int {
+        return Int(other.rd) - Int(rd)
+    }
+
+    /// The date `days` days later (or earlier, if negative).
+    ///
+    /// - Precondition: The result is in ``minRataDieDay``...``maxRataDieDay``.
+    public func advanced(by days: Int) -> HDate {
+        let (target, overflow) = Int(rd).addingReportingOverflow(days)
+        precondition(!overflow && target >= Int(HDate.minRataDieDay),
+                     "HDate: \(self) + \(days) days is before 1 Tishrei 1")
+        precondition(target <= Int(HDate.maxRataDieDay),
+                     "HDate: \(self) + \(days) days is after 29 Elul \(HDate.maxYear)")
+        return HDate(rataDieDay: Int32(target))
+    }
 }
 
 extension HDate: CustomStringConvertible {
+    /// The date in English, e.g. "29 Tevet 5771".
     public var description: String {
-        return "\(dd) \(monthName()) \(yy)"
+        return "\(day) \(monthName) \(year)"
+    }
+}
+
+// MARK: Calendar arithmetic
+
+extension HDate {
+    /// Whether the Hebrew `year` is a leap year (has 13 months).
+    public static func isLeapYear(_ year: Int) -> Bool {
+        return (1 + year * 7) % 19 < 7
+    }
+
+    /// Number of months in the Hebrew `year`: 12, or 13 in a leap year.
+    public static func monthsInYear(_ year: Int) -> Int {
+        return isLeapYear(year) ? 13 : 12
+    }
+
+    /// Number of days in the Hebrew `year`.
+    ///
+    /// - Precondition: `year` is in `1...maxYear`.
+    public static func daysInYear(_ year: Int) -> Int {
+        checkYear(year)
+        return Int(BenJoffeHebrew.yearSize(Int32(truncatingIfNeeded: year)))
+    }
+
+    /// Whether Cheshvan has 30 days in the Hebrew `year`.
+    ///
+    /// - Precondition: `year` is in `1...maxYear`.
+    public static func longCheshvan(_ year: Int) -> Bool {
+        return daysInYear(year) % 10 == 5
+    }
+
+    /// Whether Kislev has 29 days in the Hebrew `year`.
+    ///
+    /// - Precondition: `year` is in `1...maxYear`.
+    public static func shortKislev(_ year: Int) -> Bool {
+        return daysInYear(year) % 10 == 3
+    }
+
+    /// Number of days (29 or 30) in the Hebrew `month` of `year`.
+    ///
+    /// - Precondition: `year` is in `1...maxYear`.
+    public static func daysInMonth(_ month: HebrewMonth, year: Int) -> Int {
+        checkYear(year)
+        switch month {
+        case .iyyar, .tamuz, .elul, .tevet, .adarII:
+            return 29
+        case .adarI:
+            return isLeapYear(year) ? 30 : 29
+        case .cheshvan:
+            return longCheshvan(year) ? 30 : 29
+        case .kislev:
+            return shortKislev(year) ? 29 : 30
+        default:
+            return 30
+        }
     }
 }

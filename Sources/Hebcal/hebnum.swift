@@ -47,7 +47,7 @@ private func num2heb(num: Int) -> String {
 /// Formats `number` in Hebrew numerals (gematriya), e.g. 5781 → "תשפ״א".
 /// Thousands are dropped, 15 and 16 are written ט״ו and ט״ז, and a geresh or
 /// gershayim is added.
-public func hebnumToString(number: Int) -> String {
+public func hebrewNumeral(_ number: Int) -> String {
     var digits = [Int]()
     var num = number % 1000
     while num > 0 {
